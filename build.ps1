@@ -21,7 +21,7 @@ $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/win32ico
     '/resource:src\Main.xaml,Main.xaml','/resource:src\TaiCore.png,TaiCore.png','/resource:build\VidMK.ico,VidMK.ico','/r:System.Xaml.dll',
     "/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",
     '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','src\Memory.cs','src\Graphics.cs','src\Frames.cs','src\DiagnosticContext.cs','src\SessionLog.cs','src\Monitoring.cs','src\StrongSession.cs','src\Skins.cs','src\Meter.cs',
-    'src\Design.cs','src\Layout.cs','src\MetricCard.cs','src\Rankings.cs','src\OptimizationArt.cs','src\OrbitArt.cs','src\SkinEffects.cs','src\WindowMemory.cs','src\App.cs')
+    'src\Design.cs','src\Layout.cs','src\MetricCard.cs','src\Rankings.cs','src\OptimizationArt.cs','src\OrbitArt.cs','src\SkinEffects.cs','src\WindowMemory.cs','src\LoginStartup.cs','src\App.cs')
 & "$fx\csc.exe" /target:winexe /out:build\VidMK.exe @options
 if ($LASTEXITCODE) { throw 'Build failed' }
 if ($Test -or $SkinTest -or $References) {

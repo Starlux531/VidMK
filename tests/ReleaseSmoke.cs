@@ -35,6 +35,11 @@ class ReleaseSmoke {
                 view.Measure(size);
                 view.Arrange(new Rect(new Point(),size));
                 view.UpdateLayout();
+                var option=(CheckBox)w.FindName("LaunchAtLogin");
+                var corner=option.TranslatePoint(new Point(option.ActualWidth,option.ActualHeight),view);
+                if(option.IsChecked!=false || option.ActualWidth<75 || corner.X>size.Width || corner.Y>size.Height ||
+                    option.TranslatePoint(new Point(option.ActualWidth,0),(CheckBox)w.FindName("Record")).X>0)
+                    throw new Exception("Login option layout "+i+" "+size);
                 var stage=(Canvas)w.FindName("Stage");
                 foreach(var id in new[]{"Gentle","Strong"}) {
                     var btn=(Button)w.FindName(id);

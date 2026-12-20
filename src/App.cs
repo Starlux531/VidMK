@@ -30,16 +30,17 @@ namespace VidMK {
                 if(args.Length==3 && args[0]=="--frames") return Frames.Serve(args);
                 if (args.Length==3 && args[0]=="--strong-session") return StrongSession.Serve(args,GlobalTrim.Strong);
                 if (args.Length==1 && args[0]=="--strong-once") return GlobalTrim.Strong();
+                bool startup=args.Length==1 && args[0]==LoginStartup.Argument;
                 bool first;
                 using (var mutex=new Mutex(true,@"Local\VidMKMemory_25f88091",out first)) {
                     if (!first) {
-                        MessageBox.Show("VidMK 已在运行，可双击系统托盘中的 VidMK 图标打开。","VidMK");
+                        if(!startup) MessageBox.Show("VidMK 已在运行，可双击系统托盘中的 VidMK 图标打开。","VidMK");
                         return 0;
                     }
                     var app = new Application();
                     var panel = new Panel();
                     panel.Start();
-                    int code=app.Run(panel.Window);
+                    int code=Run(app,panel.Window,startup);
                     GC.KeepAlive(mutex);
                     return code;
                 }
@@ -47,6 +48,9 @@ namespace VidMK {
                 MessageBox.Show(ex.GetBaseException().Message,"VidMK · 启动失败");
                 return 1;
             }
+        }
+        internal static int Run(Application app,Window window,bool startup) {
+            return startup ? app.Run() : app.Run(window);
         }
     }
 
@@ -142,6 +146,8 @@ namespace VidMK {
                     if (settings.Length>=2) exclude.Text=settings[1];
                 }
             } catch (Exception ex) { Status("无法读取排除项，请先检查设置",ex.Message); }
+            var login=new LoginStartup(Get<CheckBox>("LaunchAtLogin"),Assembly.GetExecutingAssembly().Location,Status);
+            Window.Activated+=(s,e)=>login.Refresh();
             var menu=new Forms.ContextMenuStrip();
             menu.Items.Add("打开 VidMK",null,(s,e)=>Restore());
             trayBackground=new Forms.ToolStripMenuItem("温和优化",null,(s,e)=>Release(false,false));
@@ -178,7 +184,7 @@ namespace VidMK {
             tick(this,EventArgs.Empty);
             timer.Start();
         }
-        void Restore() { placement.Show(); Window.Activate(); }
+        internal void Restore() { placement.Show(); Window.Activate(); }
         void Notify(string title,string note,Forms.ToolTipIcon type) {
             if (tray!=null) tray.ShowBalloonTip(6000,title,note,type);
         }

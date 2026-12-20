@@ -307,6 +307,7 @@
     <StackPanel Grid.Row="2" Name="Footer" Margin="18,10,18,14">
       <DockPanel Name="Footline" Height="22">
         <CheckBox Name="Record" DockPanel.Dock="Right" Margin="12,0,0,0" Content=" 记录 CSV" FontSize="12" ToolTip="一个 CSV 包含 AI 诊断提示词、电脑基础配置和采样记录。仅保存在本机，由你决定是否分享。"/>
+        <CheckBox Name="LaunchAtLogin" DockPanel.Dock="Right" Margin="12,0,0,0" Content=" 开机自启动" FontSize="12" AutomationProperties.Name="开机自启动" ToolTip="当前用户登录 Windows 时自动启动 VidMK 并驻留托盘。"/>
         <ToggleButton DockPanel.Dock="Right" Name="Exclusions" Content="排除设置" FontSize="12" Foreground="{DynamicResource Sub}" Cursor="Hand" ToolTip="温和优化 · 排除设置">
           <ToggleButton.Template>
             <ControlTemplate TargetType="ToggleButton">

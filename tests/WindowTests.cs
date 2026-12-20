@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
 using System.Threading.Tasks;
 
 namespace VidMK {
@@ -28,11 +30,62 @@ namespace VidMK {
         static Rect BoundsOf(Window w) {
             return new Rect(w.Left,w.Top,w.ActualWidth,w.ActualHeight);
         }
+        static void CheckLoginSetting() {
+            // An isolated, disposable key. No writes to the real Windows startup list.
+            string keyPath=@"Software\VidMKTest-"+Guid.NewGuid().ToString("N");
+            string exe=@"D:\中文 路径\VidMK.exe";
+            string error=null;
+            Action<string,string> report=(a,b)=>error=a+b;
+            Action<CheckBox,bool> click=(box,value)=>{
+                box.IsChecked=value;
+                box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
+            try {
+                using(var key=Registry.CurrentUser.CreateSubKey(keyPath)) {
+                    key.SetValue("other","keep");
+                    var first=new CheckBox();
+                    var login=new LoginStartup(first,exe,report,keyPath);
+                    Check(first.IsChecked==false && key.ValueCount==1,"login opt-in");
+                    click(first,true);
+                    Check(error==null && (string)key.GetValue("TechCore.SZX.VidMK")=="\""+exe+"\" --startup","quoted command "+error);
+                    var again=new CheckBox();
+                    new LoginStartup(again,exe,report,keyPath);
+                    Check(again.IsChecked==true,"restore login option");
+                    var moved=new CheckBox();
+                    new LoginStartup(moved,@"E:\VidMK.exe",report,keyPath);
+                    Check(moved.IsChecked==false && first.IsChecked==true,"new copy");
+                    click(moved,true);
+                    login.Refresh();
+                    Check(first.IsChecked==false && moved.IsChecked==true && key.ValueCount==2,"switch copies");
+                    click(moved,false);
+                    Check(key.ValueCount==1 && (string)key.GetValue("other")=="keep","remove only VidMK");
+                    var invalid=new CheckBox();
+                    new LoginStartup(invalid,new string('x',260),report,keyPath);
+                    click(invalid,true);
+                    Check(error!=null && invalid.IsChecked==false && key.ValueCount==1,"rollback invalid path");
+                }
+            } finally { Registry.CurrentUser.DeleteSubKey(keyPath,false); }
+        }
+
         static int WindowTests() {
             CheckPositionMath();
             var app=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+            var cold=new Panel(Path.GetFullPath(Path.Combine("build","LoginTests",Guid.NewGuid().ToString("N"))));
+            cold.Window.ShowInTaskbar=false;
+            cold.Window.ShowActivated=false;
+            cold.Window.Opacity=0;
+            cold.Start();
             app.Startup+=async (s,e)=>{
                 try {
+                    await Task.Delay(400);
+                    Check(!cold.Window.IsVisible && cold.Get<RadioButton>("Off").IsChecked==true &&
+                        cold.Get<CheckBox>("FrameCheck").IsChecked==false && cold.Get<CheckBox>("Record").IsChecked==false,"tray-only startup");
+                    cold.Restore();
+                    await Task.Delay(120);
+                    Check(cold.Window.IsVisible && cold.Window.WindowState==WindowState.Normal,"first open from tray");
+                    cold.Window.Close();
+                    CheckLoginSetting();
+                    Console.WriteLine("PASS login option, tray-only startup and first open");
                     var folder=Path.GetFullPath(Path.Combine("build","WindowTests",Guid.NewGuid().ToString("N")));
                     Directory.CreateDirectory(folder);
                     string path=Path.Combine(folder,"window.txt");
@@ -89,7 +142,7 @@ namespace VidMK {
                     app.Shutdown(0);
                 }catch(Exception ex){Console.WriteLine(ex);app.Shutdown(1);}
             };
-            return app.Run();
+            return Program.Run(app,cold.Window,true);
         }
     }
 }
