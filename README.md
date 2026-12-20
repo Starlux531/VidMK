@@ -2,7 +2,7 @@
 
 **Windows 内存优化与显存监测工具**　·　TechCore.SZX　·　by Jack Bluesonar
 
-[下载 v1.0.0 便携版](https://github.com/Starlux531/VidMK/releases/download/v1.0.0/VidMK-1.0.0-win-x64.zip)　·　[版本说明](https://github.com/Starlux531/VidMK/releases/tag/v1.0.0)　·　[使用手册](docs/guide.md)
+[下载 v1.0.1 便携版](https://github.com/Starlux531/VidMK/releases/download/v1.0.1/VidMK-1.0.1-win-x64.zip)　·　[版本说明](https://github.com/Starlux531/VidMK/releases/tag/v1.0.1)　·　[使用手册](docs/guide.md)
 
 VidMK 把物理内存、系统提交量和显存占用放在同一个窗口里。长时间运行游戏、剪辑、渲染或多任务工作时，你可以观察哪个指标先接近上限，选择合适的优化方式，或把卡顿前后的变化记录到一份 CSV。
 
@@ -20,6 +20,8 @@ VidMK 把物理内存、系统提交量和显存占用放在同一个窗口里�
 4. 升级时先右键托盘图标退出旧版，再启动新版。已有设置会从 `%LOCALAPPDATA%\VidMK` 读取。
 
 想让 VidMK 随 Windows 启动，可以勾选主界面底部的「开机自启动」。该选项默认关闭，仅对当前用户生效。下次登录后 VidMK 会在托盘监测，双击图标即可打开窗口。取消勾选即可关闭。
+
+底部的「系统提醒」可关闭 Windows 托盘通知。窗口内的显存和系统提交量警告仍显示在状态栏，悬停可查看详情。
 
 ## 选择优化方式
 

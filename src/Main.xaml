@@ -1,12 +1,28 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="VidMK  1.0.0" Width="752" Height="749" MinWidth="500" MinHeight="390"
+        Title="VidMK  1.0.1" Width="752" Height="749" MinWidth="500" MinHeight="390"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Backdrop}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True" TextOptions.TextFormattingMode="Ideal">
   <Window.Resources>
     <Style TargetType="TextBlock">
       <Setter Property="TextWrapping" Value="Wrap"/>
       <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style x:Key="AlertBadge" TargetType="Border">
+      <Setter Property="Visibility" Value="Collapsed"/>
+      <Setter Property="Background" Value="{DynamicResource AlertFill}"/>
+      <Setter Property="CornerRadius" Value="{DynamicResource ModeRadius}"/>
+      <Setter Property="Margin" Value="0,0,5,0"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="ToolTipService.InitialShowDelay" Value="150"/>
+      <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+    </Style>
+    <Style x:Key="AlertLabel" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AlertInk}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="DemiBold"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextWrapping" Value="NoWrap"/>
     </Style>
     <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
       <Setter Property="Foreground" Value="{DynamicResource Sub}"/>
@@ -308,6 +324,7 @@
       <DockPanel Name="Footline" Height="22">
         <CheckBox Name="Record" DockPanel.Dock="Right" Margin="12,0,0,0" Content=" 记录 CSV" FontSize="12" ToolTip="一个 CSV 包含 AI 诊断提示词、电脑基础配置和采样记录。仅保存在本机，由你决定是否分享。"/>
         <CheckBox Name="LaunchAtLogin" DockPanel.Dock="Right" Margin="12,0,0,0" Content=" 开机自启动" FontSize="12" AutomationProperties.Name="开机自启动" ToolTip="当前用户登录 Windows 时自动启动 VidMK 并驻留托盘。"/>
+        <CheckBox Name="SystemAlerts" DockPanel.Dock="Right" Margin="10,0,0,0" Content=" 系统提醒" IsChecked="True" FontSize="12" AutomationProperties.Name="系统提醒" ToolTip="关闭后只在 VidMK 窗口内提醒，不再弹出 Windows 托盘通知。"/>
         <ToggleButton DockPanel.Dock="Right" Name="Exclusions" Content="排除设置" FontSize="12" Foreground="{DynamicResource Sub}" Cursor="Hand" ToolTip="温和优化 · 排除设置">
           <ToggleButton.Template>
             <ControlTemplate TargetType="ToggleButton">
@@ -324,17 +341,23 @@
             </ControlTemplate>
           </ToggleButton.Template>
         </ToggleButton>
-        <TextBlock Name="Prompt" FontSize="12" FontFamily="Consolas" Text="&gt;_  " Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
-        <TextBlock Name="Status" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="就绪 · 每 250 毫秒采样" AutomationProperties.LiveSetting="Polite"/>
+        <Grid Name="AlertSlot">
+          <DockPanel>
+            <Border Name="VideoWarning" Style="{StaticResource AlertBadge}">
+              <TextBlock Name="VideoAlertText" Style="{StaticResource AlertLabel}"/>
+            </Border>
+            <Border Name="Warning" Style="{StaticResource AlertBadge}">
+              <TextBlock Name="CommitAlertText" Style="{StaticResource AlertLabel}"/>
+            </Border>
+            <DockPanel Name="StatusLineContent">
+              <TextBlock Name="Prompt" FontSize="12" FontFamily="Consolas" Text="&gt;_  " Foreground="{DynamicResource Accent}" Visibility="Collapsed"/>
+              <TextBlock Name="Status" Style="{StaticResource Note}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Text="就绪 · 每 250 毫秒采样" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
+          </DockPanel>
+        </Grid>
       </DockPanel>
       <ScrollViewer Name="Notices" MaxHeight="160" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <Border Name="VideoWarning" Visibility="Collapsed" Background="#FFF0D8" CornerRadius="5" Padding="9,5" Margin="0,4,0,0">
-            <TextBlock Foreground="#874100">专用显存使用率已达 95%。请检查显存占用较高的进程。</TextBlock>
-          </Border>
-          <Border Name="Warning" Visibility="Collapsed" Background="#FFF0D8" CornerRadius="5" Padding="9,5" Margin="0,4,0,0">
-            <TextBlock Foreground="#874100">系统提交量已达上限的 90%。请先保存工作，再关闭暂时不用的程序。</TextBlock>
-          </Border>
           <Border Name="DetailBox" ClipToBounds="True"><TextBlock Name="Detail" VerticalAlignment="Top" Style="{StaticResource StatusLine}"/></Border>
           <TextBlock Name="Policy" Style="{StaticResource StatusLine}" Visibility="Collapsed"/>
           <DockPanel Name="RecordInfo">

@@ -85,6 +85,52 @@ namespace VidMK {
             ((Meter)p.Get<Border>("VideoChart").Child).SeedTrace(new double[]{47,46,39,39,42,36,33,32,38,39,32,33,34,24,23,27,28,25,20,26,27,29,23,24,22,28,26,28,25,26,24,24,19,21,23,22});
             return p;
         }
+        static void CheckAlerts() {
+            var folder=Path.Combine("build","AlertTests",Guid.NewGuid().ToString("N"));
+            var p=new Panel(folder);
+            var box=p.Get<CheckBox>("SystemAlerts");
+            Check(box.IsChecked==true,"system alerts enabled by default");
+            var gpu=new GpuSample {Card=new VideoCard{Name="GPU",Total=20},Dedicated=19};
+            p.DisplayGpu(gpu);p.DisplayGpu(gpu);
+            Check(p.NotificationCount==1,"single warning at 95%");
+            gpu.Dedicated=17;p.DisplayGpu(gpu);
+            box.IsChecked=false;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var saved=new Panel(folder);
+            Check(saved.Get<CheckBox>("SystemAlerts").IsChecked==false,"mute saved immediately");
+            var normal=new Memory{Total=32,Available=20,Committed=23,Limit=80};
+            var high=new Memory{Total=32,Available=3,Committed=75,Limit=80};
+            var root=(FrameworkElement)p.Window.Content;
+            var stage=p.Get<Canvas>("Stage");
+            var slot=p.Get<Grid>("AlertSlot");
+            var v=p.Get<Border>("VideoWarning");
+            var c=p.Get<Border>("Warning");
+            foreach(var skin in Skin.All) {
+                p.Get<ComboBox>("Skin").SelectedItem=skin;
+                foreach(var width in new[]{484,540,736,900}) {
+                    int height=width==484?351:640;
+                    gpu.Dedicated=17;p.DisplayGpu(gpu);p.Display(normal);
+                    root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();
+                    double before=stage.ActualHeight;
+                    gpu.Dedicated=19;p.DisplayGpu(gpu);p.Display(high);
+                    root.Measure(new Size(width,height));root.Arrange(new Rect(0,0,width,height));root.UpdateLayout();
+                    Check(p.Get<TextBlock>("Status").Text=="悬停查看建议","stale ready status");
+                    Check(v.Visibility==Visibility.Visible && c.Visibility==Visibility.Visible &&
+                          stage.ActualHeight==before && c.TranslatePoint(new Point(c.ActualWidth,0),slot).X<=slot.ActualWidth+1 &&
+                          v.DesiredSize.Width<=v.ActualWidth+6 && c.DesiredSize.Width<=c.ActualWidth+6,
+                          "alert layout "+skin.Id+" "+width+" slot "+slot.ActualWidth+" badges "+v.ActualWidth+" "+c.ActualWidth);
+                    if((skin.Id==Look.Orbit || skin.Id==Look.Candy) && (width==484||width==736))
+                        Render(p,"alerts-"+skin.Id+width,width,height,1);
+                }
+            }
+            Check(p.NotificationCount==1,"muted warnings reached the tray");
+            box.IsChecked=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            p.DisplayGpu(gpu);
+            Check(p.NotificationCount==1,"do not replay a muted warning");
+            gpu.Dedicated=17;p.DisplayGpu(gpu);
+            gpu.Dedicated=19;p.DisplayGpu(gpu);
+            Check(p.NotificationCount==2 && new Panel(folder).Get<CheckBox>("SystemAlerts").IsChecked==true,"rearm alerts");
+            Console.WriteLine("PASS mute, persistence, rearm and 40 dual-alert layouts");
+        }
         static void CheckReferences() {
             var p=ReferencePanel();
             var picker=p.Get<ComboBox>("Skin");
@@ -290,6 +336,12 @@ namespace VidMK {
         static int Main(string[] args) {
             try {
                 if(args.Length==3 && args[0]=="--frames") return Frames.Serve(args);
+                if(args.Length==1 && args[0]=="--lifetime")return LifetimeTests();
+                if(args.Length==1 && LifetimeId!=null) {
+                    if(args[0]=="--lifetime-start")return DesktopSession.Open(new[]{LoginStartup.Argument});
+                    if(args[0]=="--lifetime-show")return DesktopSession.Open(new string[0]);
+                    if(args[0]==DesktopSession.TrayRecovery || args[0]==DesktopSession.Recovery)return DesktopSession.Open(args);
+                }
                 if(args.Length==1 && args[0]=="--frame-check") {
                     var application=new Application();
                     var indicator=new TextBlock {Foreground=Brushes.White,FontSize=16,Margin=new Thickness(15)};
@@ -329,6 +381,7 @@ namespace VidMK {
                 if(args.Length==3 && args[0]=="--sequence") { new Application();Sequence(int.Parse(args[1]),args[2]=="1");return 0; }
                 if(args.Length==1 && args[0]=="--csv")return CsvTest();
                 if(args.Length==1 && args[0]=="--window")return WindowTests();
+                if(args.Length==1 && args[0]=="--alerts"){new Application();CheckAlerts();return 0;}
                 if(args.Length==1 && args[0]=="--layout"){ new Application(); CheckLayouts();return 0; }
                 if(args.Length==1 && args[0]=="--feedback")return CheckFeedback();
                 if(args.Length==1 && args[0]=="--references") { new Application(); CheckReferences(); return 0; }
@@ -381,6 +434,7 @@ namespace VidMK {
                 }
                 CheckCsv();
                 new Application();
+                CheckAlerts();
                 var testFolder=Path.Combine("build","MonitoringTest");
                 var panel=new Panel(testFolder);
                 panel.Display(mem);

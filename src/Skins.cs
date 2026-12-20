@@ -95,6 +95,9 @@ namespace VidMK {
             var r=Window.Resources;
             r["Ink"]=skin.Ink;r["Sub"]=skin.Sub;r["Well"]=skin.Well;r["Surface"]=skin.Surface;
             r["Hair"]=skin.Hair;r["Accent"]=skin.Accent;r["Contrast"]=skin.Contrast;r["Tone"]=skin.Tone;
+            var warning=Skin.Paint((int)id<5?"FFBD86":"9B3419");
+            r["AlertFill"]=Skin.Alpha(warning,(int)id<5?.16:.11);
+            r["AlertInk"]=warning;
             r["Radius"]=new CornerRadius(skin.Radius);
             r["ModeRadius"]=new CornerRadius(skin.Radius*.75);
             r["ModesFill"]=id==Look.Forge?Skin.Paint("12100F"):id==Look.Orbit?Skin.Paint("381945"):skin.Well;

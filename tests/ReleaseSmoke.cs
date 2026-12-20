@@ -35,6 +35,8 @@ class ReleaseSmoke {
                 view.Measure(size);
                 view.Arrange(new Rect(new Point(),size));
                 view.UpdateLayout();
+                var alerts=(CheckBox)w.FindName("SystemAlerts");
+                if(alerts.ActualWidth<60 || !alerts.IsEnabled)throw new Exception("System alert toggle "+i+" "+size);
                 var option=(CheckBox)w.FindName("LaunchAtLogin");
                 var corner=option.TranslatePoint(new Point(option.ActualWidth,option.ActualHeight),view);
                 if(option.IsChecked!=false || option.ActualWidth<75 || corner.X>size.Width || corner.Y>size.Height ||

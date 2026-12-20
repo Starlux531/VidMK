@@ -15,9 +15,9 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("VidMK")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.0.1.0")]
 [assembly: AssemblyProduct("VidMK")]
 [assembly: AssemblyCompany("TechCore.SZX")]
 [assembly: AssemblyDescription("VidMK by Jack Bluesonar")]
@@ -30,20 +30,7 @@ namespace VidMK {
                 if(args.Length==3 && args[0]=="--frames") return Frames.Serve(args);
                 if (args.Length==3 && args[0]=="--strong-session") return StrongSession.Serve(args,GlobalTrim.Strong);
                 if (args.Length==1 && args[0]=="--strong-once") return GlobalTrim.Strong();
-                bool startup=args.Length==1 && args[0]==LoginStartup.Argument;
-                bool first;
-                using (var mutex=new Mutex(true,@"Local\VidMKMemory_25f88091",out first)) {
-                    if (!first) {
-                        if(!startup) MessageBox.Show("VidMK 已在运行，可双击系统托盘中的 VidMK 图标打开。","VidMK");
-                        return 0;
-                    }
-                    var app = new Application();
-                    var panel = new Panel();
-                    panel.Start();
-                    int code=Run(app,panel.Window,startup);
-                    GC.KeepAlive(mutex);
-                    return code;
-                }
+                return DesktopSession.Open(args);
             } catch (Exception ex) {
                 MessageBox.Show(ex.GetBaseException().Message,"VidMK · 启动失败");
                 return 1;
@@ -120,6 +107,7 @@ namespace VidMK {
             }
             SetupSkins();
             SetupMonitoring();
+            SetupAlerts();
             gentle=Get<Button>("Gentle"); strong=Get<Button>("Strong"); preview=Get<Button>("Preview");
             off=Get<RadioButton>("Off"); autoGentle=Get<RadioButton>("AutoGentle"); autoStrong=Get<RadioButton>("AutoStrong");
             exclude=Get<TextBox>("Exclude"); threshold=Get<Slider>("Threshold");
@@ -136,7 +124,22 @@ namespace VidMK {
             Get<Expander>("More").Expanded+=(s,e)=>Window.Dispatcher.BeginInvoke(
                 new Action(()=>preview.BringIntoView()),DispatcherPriority.Loaded);
         }
-        public void Start() {
+        internal bool EndingSession,ClosingDown,Started,InTray=true;
+        EventWaitHandle showRequest;
+        bool explicitExit;
+        internal void ExitFromTray() {
+            explicitExit=true;
+            try { Window.Close(); }
+            finally { explicitExit=false; }
+        }
+        internal void ReportRecovery(bool hidden) {
+            Status("已恢复监测","上次运行意外中断。自动优化、帧间隔采集和记录已关闭。");
+            if(hidden)Notify("VidMK 已恢复监测","自动优化与记录已关闭，可打开窗口重新选择。",Forms.ToolTipIcon.Info);
+        }
+        public void Start(EventWaitHandle request=null) {
+            showRequest=request;
+            Window.IsVisibleChanged+=(s,e)=>InTray=!Window.IsVisible;
+
             try {
                 var path=Path.Combine(folder,"settings.txt");
                 if(!File.Exists(path)) path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MillerMemory","settings.txt");
@@ -152,14 +155,25 @@ namespace VidMK {
             menu.Items.Add("打开 VidMK",null,(s,e)=>Restore());
             trayBackground=new Forms.ToolStripMenuItem("温和优化",null,(s,e)=>Release(false,false));
             menu.Items.Add(trayBackground);
-            menu.Items.Add("退出",null,(s,e)=>Window.Close());
+            menu.Items.Add("退出",null,(s,e)=>ExitFromTray());
             tray=new Forms.NotifyIcon { Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location),
-                Text="VidMK 1.0.0",ContextMenuStrip=menu, Visible=true };
+                Text="VidMK 1.0.1",ContextMenuStrip=menu, Visible=true };
             tray.DoubleClick+=(s,e)=>Restore();
             tray.BalloonTipClicked+=(s,e)=>Restore();
             Window.StateChanged+=(s,e)=>{ if (Window.WindowState==WindowState.Minimized) Window.Hide(); };
             Window.Closing+=(s,e)=>{
-                if (busy) { e.Cancel=true; Restore(); Status("请稍候","操作完成后即可退出。"); return; }
+                if(!EndingSession && busy) {
+                    e.Cancel=true;
+                    // WPF forbids Show/Activate until Closing has returned.
+                    Window.Dispatcher.BeginInvoke(new Action(()=>{
+                        if(closed)return;
+                        Restore();
+                        Status("请稍候","操作完成后即可退出。");
+                    }));
+                    return;
+                }
+                ClosingDown=true;
+                DesktopSession.Log(folder,EndingSession?"sign-out":explicitExit?"tray-exit":"window-close");
                 try {
                     Directory.CreateDirectory(folder);
                     File.WriteAllLines(Path.Combine(folder,"settings.txt"),new[]{ Limit.ToString(),
@@ -167,6 +181,8 @@ namespace VidMK {
                 } catch (Exception ex) { MessageBox.Show("设置未能保存。\n"+ex.Message,"VidMK"); }
                 timer.Stop(); StopMonitoring(); CloseSession(); tray.Visible=false; tray.Dispose(); menu.Dispose();
             };
+            taskbar=FindWindow("Shell_TrayWnd",null);
+            refreshTray=taskbar==IntPtr.Zero;
             placement=new WindowMemory(Window,folder,Status);
             StartSampling();
         }
@@ -174,6 +190,12 @@ namespace VidMK {
             // Follow monotonic deadlines so dispatcher and sampling work don't accumulate drift.
             long next=clock.ElapsedMilliseconds;
             EventHandler tick=(s,e)=>{
+                Started=true;
+                if(showRequest!=null && showRequest.WaitOne(0)) {
+                    Restore();
+                    RefreshTray();
+                }
+                CheckTray();
                 Tick();
                 long now=clock.ElapsedMilliseconds;
                 next+=SampleMilliseconds;
@@ -181,13 +203,53 @@ namespace VidMK {
                 timer.Interval=TimeSpan.FromMilliseconds(next-now);
             };
             timer.Tick+=tick;
-            tick(this,EventArgs.Empty);
+            // The first asynchronous GPU read must also start on the running WPF dispatcher.
+            timer.Interval=TimeSpan.FromMilliseconds(1);
             timer.Start();
         }
-        internal void Restore() { placement.Show(); Window.Activate(); }
-        void Notify(string title,string note,Forms.ToolTipIcon type) {
-            if (tray!=null) tray.ShowBalloonTip(6000,title,note,type);
+        [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr FindWindow(string className,string title);
+        IntPtr taskbar;
+        long checkAt;
+        bool refreshTray;
+        void CheckTray() {
+            if(tray==null || clock.ElapsedMilliseconds<checkAt)return;
+            checkAt=clock.ElapsedMilliseconds+4000;
+            IntPtr current=FindWindow("Shell_TrayWnd",null);
+            if(current!=taskbar) {
+                taskbar=current;
+                refreshTray=true;
+                return; // Let the replacement taskbar finish initializing.
+            }
+            if(current!=IntPtr.Zero && refreshTray)RefreshTray();
         }
+        void RefreshTray() {
+            if(tray==null || closed)return;
+            try {
+                tray.Visible=false;
+                tray.Visible=true;
+                refreshTray=false;
+            } catch(System.ComponentModel.Win32Exception) { refreshTray=true; }
+        }
+        internal void Restore() {
+            if(closed || ClosingDown)return;
+            placement.Show();
+            Window.Activate();
+        }
+        void Notify(string title,string note,Forms.ToolTipIcon type) {
+            if(closed || systemAlerts.IsChecked!=true)return;
+#if PROBE
+            NotificationCount++;
+            return;
+#else
+            if(tray==null)return;
+            try { tray.ShowBalloonTip(6000,title,note,type); }
+            catch(System.ComponentModel.Win32Exception) { refreshTray=true; }
+#endif
+        }
+#if PROBE
+        internal int NotificationCount;
+#endif
         internal static int ParseLimit(string input) {
             int value;
             if(!int.TryParse(input,out value)) return 85;
@@ -243,7 +305,7 @@ namespace VidMK {
                 m.Total-m.Available,m.Total,m.Available,commit,m.CommitPercent,Math.Max(0,m.Limit-m.Committed));
             ramCard.Read(m.Total-m.Available,m.Total,m.UsedPercent,Size(m.Available),commit,hint);
 
-            Get<Border>("Warning").Visibility=m.CommitPercent>=90 ? Visibility.Visible : Visibility.Collapsed;
+            Alert(false,m.CommitPercent>=90 ? (double?)m.CommitPercent : null);
             Set("Live",DateTime.Now.ToString("HH:mm:ss")+"  ·  实时监测");
             Policy();
 

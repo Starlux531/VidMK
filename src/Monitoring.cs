@@ -152,7 +152,7 @@ namespace VidMK {
             videoCard.Read(ok?(double?)gpu.Dedicated:null,ok?(double?)gpu.Card.Total:null,
                 ok&&gpu.Card.Total>0?(double?)gpu.Percent:null,shared,load,model+"\n"+summary+"　共享 "+shared+"　GPU 负载 "+load);
             bool high=ok && gpu.Card.Total>=1 && gpu.Percent>=95;
-            Get<Border>("VideoWarning").Visibility=high?Visibility.Visible:Visibility.Collapsed;
+            Alert(true,high?(double?)gpu.Percent:null);
             if(high && !videoWarned) {
                 Notify("专用显存使用率已达 95%","可在显存监控区查看占用较高的程序。",Forms.ToolTipIcon.Warning);
                 videoWarned=true;
