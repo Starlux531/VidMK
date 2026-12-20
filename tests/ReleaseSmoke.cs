@@ -11,6 +11,28 @@ class ReleaseSmoke {
     public static int Main(string[] args){
         try{return Run(args[0],args[1]);}catch(Exception ex){Console.WriteLine(ex.GetType().Name+" "+ex.Message);return 1;}
     }
+    static int[] GaugePixels(FrameworkElement gauge,double? percent) {
+        gauge.GetType().GetMethod("Sample").Invoke(gauge,new object[]{percent});
+        gauge.UpdateLayout();
+        int w=(int)Math.Ceiling(gauge.ActualWidth), h=(int)Math.Ceiling(gauge.ActualHeight);
+        var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
+        bitmap.Render(gauge);
+        var pixels=new int[w*h];
+        bitmap.CopyPixels(pixels,w*4,0);
+        return pixels;
+    }
+    static void CheckGauge(Window w,string name,int skin) {
+        var gauge=(FrameworkElement)((Border)w.FindName(name)).Child;
+        if(gauge.GetType().GetMethod("Seek",BindingFlags.NonPublic|BindingFlags.Instance)!=null)
+            throw new Exception("Test clock in release");
+        // These readings have identical rounded labels. Only the second activates the cue.
+        var before=GaugePixels(gauge,89.999);
+        var high=GaugePixels(gauge,90);
+        int changes=0;
+        for(int i=0;i<high.Length;i++) if(before[i]!=high[i]) changes++;
+        if(changes<20) throw new Exception("Missing 90% cue on "+name+" skin "+skin);
+        GaugePixels(gauge,null);
+    }
     static int Run(string pathToApp,string version) {
         new Application();
         var a=Assembly.LoadFrom(Path.GetFullPath(pathToApp));
@@ -61,6 +83,8 @@ class ReleaseSmoke {
             var pixels=new byte[4*736*710];
             bitmap.CopyPixels(pixels,4*736,0);
             if(pixels[3]!=255 || pixels[pixels.Length-1]!=255 || w.FindName("Scroller")!=null)throw new Exception("Blank or clipped "+i);
+            CheckGauge(w,"RamChart",i);
+            CheckGauge(w,"VideoChart",i);
             foreach(string id in new[]{"Gentle","Strong"}) {
                 var b=(Button)w.FindName(id);
                 if(b.ActualHeight<48 || !b.IsEnabled) throw new Exception("Invalid button "+i+" "+id);
@@ -76,7 +100,7 @@ class ReleaseSmoke {
         if(!((TextBlock)w.FindName("RecordPath")).Text.Contains("请将记录结果交由您的AI智能体诊断") ||
             ((Button)w.FindName("LocateRecord")).Visibility!=Visibility.Visible)throw new Exception("Release reminder");
         Console.WriteLine("Native CSV start and stop PASS");
-        Console.WriteLine("Release "+a.GetName().Version+" PASS: 10 native views, missing GPU fallback, 60 hit targets, settings, no probe hooks");
+        Console.WriteLine("Release "+a.GetName().Version+" PASS: 10 native views, 20 pressure cues, missing GPU fallback, 60 hit targets, settings, no probe hooks");
         return 0;
     }
 }

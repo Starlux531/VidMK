@@ -20,12 +20,12 @@ try { $icon.Save($stream) } finally { $stream.Dispose(); $graphics.Dispose(); $b
 $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/win32icon:build\VidMK.ico',
     '/resource:src\Main.xaml,Main.xaml','/resource:src\TaiCore.png,TaiCore.png','/resource:build\VidMK.ico,VidMK.ico','/r:System.Xaml.dll',
     "/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",
-    '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','src\Memory.cs','src\Graphics.cs','src\Frames.cs','src\DiagnosticContext.cs','src\SessionLog.cs','src\Monitoring.cs','src\StrongSession.cs','src\Skins.cs','src\Meter.cs',
+    '/r:System.Windows.Forms.dll','/r:System.Drawing.dll','src\Memory.cs','src\Graphics.cs','src\Frames.cs','src\DiagnosticContext.cs','src\SessionLog.cs','src\Monitoring.cs','src\StrongSession.cs','src\Skins.cs','src\Meter.cs','src\Pressure.cs',
     'src\Design.cs','src\Layout.cs','src\MetricCard.cs','src\Rankings.cs','src\OptimizationArt.cs','src\OrbitArt.cs','src\SkinEffects.cs','src\WindowMemory.cs','src\Alerts.cs','src\DesktopSession.cs','src\LoginStartup.cs','src\App.cs')
 & "$fx\csc.exe" /target:winexe /out:build\VidMK.exe @options
 if ($LASTEXITCODE) { throw 'Build failed' }
 if ($Test -or $SkinTest -or $References) {
-    & "$fx\csc.exe" /target:exe /out:build\Probe.exe /define:PROBE /main:VidMK.Tests @options tests\Tests.cs tests\LifetimeTests.cs tests\VisualTests.cs tests\WindowTests.cs tests\CsvTests.cs
+    & "$fx\csc.exe" /target:exe /out:build\Probe.exe /define:PROBE /main:VidMK.Tests @options tests\Tests.cs tests\LifetimeTests.cs tests\VisualTests.cs tests\PressureTests.cs tests\WindowTests.cs tests\CsvTests.cs
     if ($LASTEXITCODE) { throw 'Test build failed' }
     if ($References) { & .\build\Probe.exe --references } elseif ($SkinTest) { & .\build\Probe.exe --skins } else { & .\build\Probe.exe }
     if ($LASTEXITCODE) { throw 'Test failed' }

@@ -8,11 +8,21 @@ using System.Windows.Media.Animation;
 
 namespace VidMK {
     // Both cards keep their own one-minute history, including while another skin is selected.
-    internal sealed class Meter : FrameworkElement {
+    internal sealed partial class Meter : FrameworkElement {
         readonly bool video;
         readonly Stopwatch clock=Stopwatch.StartNew();
         readonly List<Point> history=new List<Point>();
+        double Now {
+            get {
+#if PROBE
+                if(frameTime.HasValue) return frameTime.Value;
+#endif
+                return clock.Elapsed.TotalSeconds;
+            }
+        }
         double? sample;
+        PressureCue pressure;
+        double heat;
         double previous,transitionStart;
         const double TransitionSeconds=Panel.SampleMilliseconds*.8/1000;
         bool motion;
@@ -56,7 +66,9 @@ namespace VidMK {
                     BeginAnimation(PhaseProperty,cycle);
                 } else {
                     previous=sample.GetValueOrDefault();
+                    pressure.Settle();
                     BeginAnimation(PhaseProperty,null);
+                    InvalidateVisual();
                 }
             }
         }
@@ -66,15 +78,17 @@ namespace VidMK {
                 value.Id==Look.Orbit?FontWeights.Light:value.Id==Look.Press?FontWeights.Black:FontWeights.Bold,FontStretches.Normal);
             label=null;reserved=null;
             tidePath=null;
-            previous=0;
-            transitionStart=clock.Elapsed.TotalSeconds;
+            previous=sample.GetValueOrDefault();
+            transitionStart=Now;
             InvalidateVisual();
         }
         public void Sample(double? pct) {
-            double now=clock.Elapsed.TotalSeconds;
+            double now=Now;
             previous=Value;
             transitionStart=now;
+            pressure.Update(pct,now,motion);
             sample=pct.HasValue ? (double?)Math.Min(1,Math.Max(0,pct.Value/100)) : null;
+            if(!motion || !sample.HasValue) previous=sample.GetValueOrDefault();
             history.RemoveAll(p=>p.X<now-64);
             if(sample.HasValue) history.Add(new Point(now,sample.Value));
             else history.Clear();
@@ -86,7 +100,7 @@ namespace VidMK {
             get {
                 double target=sample.GetValueOrDefault();
                 if(!motion) return target;
-                double remaining=Math.Max(0,1-(clock.Elapsed.TotalSeconds-transitionStart)/TransitionSeconds);
+                double remaining=Math.Max(0,1-(Now-transitionStart)/TransitionSeconds);
                 return target+(previous-target)*remaining*remaining;
             }
         }
@@ -112,7 +126,7 @@ namespace VidMK {
             if(label==null || labelPercent!=percent || labelSize!=size || labelWidth!=maxWidth || labelDpi!=dpi) {
                 labelPercent=percent; labelSize=size; labelWidth=maxWidth; labelDpi=dpi;
                 bool news=skin.Id==Look.Press;
-                var fill=skin.Id==Look.Aqua ? deepWater : skin.Id==Look.Orbit || news ? skin.Ink:skin.Accent;
+                var fill=skin.Id==Look.Aqua ? deepWater : skin.Id==Look.Orbit || news ? skin.Ink:Readout(skin.Accent);
                 label=Text(percent>=0?percent.ToString("F0")+(news?"":"%"):"—",face,size,fill);
                 if(label.Width>maxWidth)label.SetFontSize(size*maxWidth/label.Width);
                 if(skin.Id==Look.Orbit) reserved=Text(video?"VRAM":"RAM",new Typeface("Segoe UI"),12,skin.Sub);
@@ -127,7 +141,7 @@ namespace VidMK {
         internal Action FrameDrawn;
         internal void SeedTrace(double[] points) {
             history.Clear();
-            double now=clock.Elapsed.TotalSeconds;
+            double now=Now;
             for(int i=0;i<points.Length;i++)history.Add(new Point(now-60+60.0*i/(points.Length-1),1-points[i]/60.0));
             tidePath=null;InvalidateVisual();
         }
@@ -139,6 +153,8 @@ namespace VidMK {
             if(FrameDrawn!=null) FrameDrawn();
 #endif
             double v=Value,t=Phase;
+            double level=pressure.At(Now);
+            if(heat!=level) {heat=level;ShadeReadout();}
             switch(skin.Id) {
                 case Look.Tide: Tide(dc,w,h,t); break;
                 case Look.Forge: Dial(dc,w,h,v,t);break;
@@ -153,6 +169,7 @@ namespace VidMK {
             }
         }
         DrawingGroup tidePath;
+        StreamGeometry tideLine;
         double pathWidth,pathHeight;
         Point lastPoint;
         void Tide(DrawingContext dc,double w,double h,double t) {
@@ -163,11 +180,12 @@ namespace VidMK {
             if(history.Count<1 || !sample.HasValue) return;
             double end=history[history.Count-1].X;
             if(tidePath==null || pathWidth!=w || pathHeight!=h) BuildTidePath(w,h,end);
-            double shift=motion ? Math.Max(-Panel.SampleMilliseconds/1000.0,end-clock.Elapsed.TotalSeconds)*w/60 : 0;
+            double shift=motion ? Math.Max(-Panel.SampleMilliseconds/1000.0,end-Now)*w/60 : 0;
             dc.PushTransform(new TranslateTransform(shift,0));
             dc.DrawDrawing(tidePath);
             if(motion) dc.DrawEllipse(Skin.Alpha(skin.Accent,.3*Math.Pow(Math.Sin(Math.PI*t),2)),null,lastPoint,5+7*t,5+7*t);
             if(motion||history.Count==1)dc.DrawEllipse(skin.Accent,null,lastPoint,3.3,3.3);
+            if(heat>0) HighTide(dc,w,h,t);
             dc.Pop();
         }
         void BuildTidePath(double right,double h,double end) {
@@ -197,13 +215,19 @@ namespace VidMK {
                 dc.DrawGeometry(null,new Pen(color,2.4){LineJoin=PenLineJoin.Round},trace);
             }
             tidePath.Freeze();
+            tideLine=trace;
         }
         void Terminal(DrawingContext dc,double w,double h,double v,double t) {
             double gap=Math.Min(w/96,Compact?1:w>600?3:2);
             double pitch=(w+gap)/48;
             int on=(int)Math.Round(v*48);
-            for(int i=0;i<48;i++)
-                dc.DrawRectangle(i<on?skin.Accent:skin.Well,null,new Rect(i*pitch,0,pitch-gap,h));
+            Brush amber=heat>0?Tint(skin.Accent,gold,heat):skin.Accent;
+            Brush red=heat>0?Tint(skin.Accent,ember,heat):skin.Accent;
+            for(int i=0;i<48;i++) {
+                Brush cell=i>=on?skin.Well:i>=42?red:i>=33?amber:skin.Accent;
+                dc.DrawRectangle(cell,null,new Rect(i*pitch,0,pitch-gap,h));
+            }
+            if(heat>0) Scan(dc,on*pitch-gap,h,t);
             if(motion) dc.DrawRectangle(Skin.Alpha(skin.Ink,.5*Math.Sin(t*Math.PI)),null,new Rect(t*w,0,3,h));
         }
         static Point Polar(double cx,double cy,double r,double degrees) {
@@ -215,11 +239,12 @@ namespace VidMK {
             dc.PushTransform(new ScaleTransform(w/260,h/122));
             var active=new Pen(skin.Accent,3);
             var idle=new Pen(brown,3);
+            var hot=heat>0?new Pen(Tint(skin.Accent,ember,heat),3):active;
             double shine=motion?Math.Min(1,Math.Min(t,1-t)*12):0;
             shine*=shine*(3-2*shine);
             for(int i=0;i<=60;i++) {
                 double angle=182+176*i/60.0;
-                var tick=i/61.0<v?active:idle;
+                var tick=i/61.0<v?(i>=45?hot:active):idle;
                 var a=Polar(130,125,113,angle);
                 var b=Polar(130,125,i%5==0?92:98,angle);
                 dc.DrawLine(tick,a,b);
@@ -227,6 +252,7 @@ namespace VidMK {
                     dc.DrawLine(new Pen(Skin.Alpha(pale,shine*Math.Exp(-Math.Pow((i-60*t)/2.25,2))),3),a,b);
             }
             dc.DrawGeometry(null,new Pen(innerRim,1),dialArc);
+            if(heat>0) Redline(dc,v,t);
             if(sample.HasValue)dc.DrawLine(new Pen(pale,3),Polar(130,125,89,182+176*v),Polar(130,125,55,182+176*v));
             dc.Pop();
             double size=Math.Min(Compact?26:36,h*.42);
@@ -239,10 +265,19 @@ namespace VidMK {
                 int n=Math.Abs(i-6);
                 double x=12+8*i,y=3+n*6;
                 double lift=motion?Math.Sin(Math.PI*2*t+i*.5)*1.6:0;
-                Shape(dc,Skin.Alpha(skin.Accent,1-n*.09),null,new Point(x,y+lift),
-                    new Point(x+3,y+22),new Point(x,y+60-n*5),new Point(x-3,y+22));
+                double light=heat*(.5-.5*Math.Cos(t*4*Math.PI-n*.88));
+                var tip=new Point(x,y+lift);
+                var bottom=new Point(x,y+60-n*5);
+                Shape(dc,Skin.Alpha(skin.Accent,1-n*.09),null,tip,new Point(x+3,y+22),bottom,new Point(x-3,y+22));
+                if(heat>0) {
+                    dc.PushOpacity(heat*.62+.38*light);
+                    Shape(dc,gilt,null,tip,new Point(x+3+light,y+22),bottom,new Point(x-3-light,y+22));
+                    dc.Pop();
+                }
             }
-            dc.DrawGeometry(null,new Pen(skin.Accent,1),fanLines);dc.Pop();
+            dc.DrawGeometry(null,new Pen(skin.Accent,1),fanLines);
+            if(heat>0) Gild(dc,t);
+            dc.Pop();
         }
         void Orbit(DrawingContext dc,double w,double h,double v,double t) {
             var c=new Point(86,86);
@@ -252,17 +287,33 @@ namespace VidMK {
                 dc.DrawEllipse(starDots,null,p,.8,.85);
             }
             dc.DrawEllipse(planet,null,c,60,60);
+            if(heat>0) {
+                dc.PushOpacity(heat);
+                dc.DrawEllipse(eclipse,null,c,60,60);
+                dc.Pop();
+            }
             dc.DrawEllipse(null,new Pen(rim,6),c,68,68);
             var pen=new Pen(skin.Accent,6){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
             Point end=Polar(86,86,68,360*v-90);
-            if(v>.99999) dc.DrawEllipse(null,pen,c,68,68);
+            // Share one arc between the ambient stroke and the lit stroke during a fade.
+            Geometry arc=null;
+            if(v>.99999) arc=new EllipseGeometry(c,68,68);
             else if(v>.00001) {
                 var path=new StreamGeometry();
                 using(var g=path.Open()) {
                     g.BeginFigure(new Point(86,18),false,false);
                     g.ArcTo(end,new Size(68,68),0,v>.5,SweepDirection.Clockwise,true,true);
                 }
-                dc.DrawGeometry(null,pen,path);
+                arc=path;
+            }
+            if(arc!=null) {
+                if(heat<1) dc.DrawGeometry(null,pen,arc);
+                if(heat>0) {
+                    dc.PushOpacity(heat);
+                    dc.DrawGeometry(null,new Pen(solar,6) {StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},arc);
+                    dc.Pop();
+                    Corona(dc,end,t);
+                }
             }
             if(sample.HasValue) dc.DrawEllipse(Brushes.White,null,end,6,6);
             Center(dc,Percent(Compact?35:44,107),86,74);
@@ -273,13 +324,14 @@ namespace VidMK {
             var n=Percent(PressSize,w<245?w*.72:w-148);
             double length=n.Width+reserved.Width-PressSize*.065;
             var block=new Rect(0,(h-12)*.54,length,(h-12)*.46);
-            dc.DrawRectangle(skin.Accent,null,block);
+            dc.DrawRectangle(Tint(skin.Accent,marker,heat),null,block);
             if(motion) dc.DrawRectangle(Skin.Alpha(Brushes.White,.5*Math.Sin(t*Math.PI)),null,new Rect(length*t,block.Y,Math.Min(9,length*(1-t)),block.Height));
             dc.PushTransform(new ScaleTransform(.935,1));
             dc.DrawText(n,new Point(-3,(h-12-n.Height)/2-1+PressSize*.055));
             dc.Pop();
             dc.DrawText(reserved,new Point(n.Width*.935-5,-3+PressSize*.102));
             Line(dc,skin.Ink,4,0,h-2,w,h-2);
+            if(heat>0) HazardRule(dc,w,h,t);
         }
         static readonly Brush[] bubbles={Skin.Paint("66C4FFFF"),Skin.Paint("77FFFFFF"),Skin.Paint("99FFFFFF")};
         void Water(DrawingContext dc,double w,double h,double v,double t) {
@@ -301,13 +353,14 @@ namespace VidMK {
                     }
                     g.LineTo(new Point(126,166),false,false);
                 }
-                if(i==0) dc.DrawGeometry(water,null,wave);
+                if(i==0) dc.DrawGeometry(Tint(water,orangeWater,heat),null,wave);
                 else {
-                    var fill=new LinearGradientBrush(waveTop,waveBottom,90) {
+                    var fill=new LinearGradientBrush(Blend(waveTop,peach,heat),Blend(waveBottom,citrus,heat),90) {
                         MappingMode=BrushMappingMode.Absolute,StartPoint=new Point(0,y-8),EndPoint=new Point(0,y+162)};
                     dc.DrawGeometry(fill,null,wave);
                 }
             }
+            if(heat>0) Effervescence(dc,t,y);
             double drift=motion?Math.Sin(t*Math.PI*2):0;
             dc.DrawEllipse(bubbles[0],null,new Point(26+drift*2,y+58-6*drift),6,6);
             dc.DrawEllipse(bubbles[1],null,new Point(85,y+42+9*drift),3,3);
@@ -316,22 +369,25 @@ namespace VidMK {
             dc.DrawRectangle(shadowLip,null,new Rect(0,4,w,12));
             dc.Pop();
             dc.DrawGeometry(null,new Pen(ice,5),capsule);
-            Center(dc,Percent(34,w*.88),w/2,h/2);
+            Center(dc,Percent(34,w*(sample>=.995?.74:.88)),w/2,h/2);
         }
         void Layers(DrawingContext dc,double w,double h,double v,double t) {
             dc.PushTransform(new ScaleTransform(w/138,h/128));
             dc.PushTransform(new TranslateTransform(0,4));
             var line=new Pen(skin.Accent,.95);
             int hot=(int)Math.Floor(v*10+.5);
+            var upper=Tint(layer,apricot,heat);
+            var edge=Tint(skin.Accent,terracotta,heat);
             for(int i=0;i<10;i++) {
                 double y=91-i*7;
-                Shape(dc,i<hot?layer:blank,line,new Point(7,y),new Point(57,y-23),new Point(107,y),
+                Shape(dc,i<hot?(i>=7?upper:layer):blank,line,new Point(7,y),new Point(57,y-23),new Point(107,y),
                     new Point(107,y+4),new Point(57,y+27),new Point(7,y+4));
                 Shape(dc,null,line,new Point(7,y),new Point(57,y+23),new Point(107,y));
                 dc.DrawLine(line,new Point(57,y+23),new Point(57,y+27));
-                Shape(dc,i<hot?skin.Accent:side,null,new Point(57,y+23),new Point(107,y),new Point(107,y+4),new Point(57,y+27));
+                Shape(dc,i<hot?(i>=7?edge:skin.Accent):side,null,new Point(57,y+23),new Point(107,y),new Point(107,y+4),new Point(57,y+27));
             }
             dc.DrawGeometry(null,new Pen(skin.Accent,.8),rulers);
+            if(heat>0) Contours(dc,t);
             if(motion) dc.DrawEllipse(skin.Accent,null,new Point(119,58.5+42*Math.Cos(t*2*Math.PI)),2,2);
             dc.Pop();dc.Pop();
         }
@@ -355,11 +411,18 @@ namespace VidMK {
             var outline=new Pen(skin.Ink,3.2){LineJoin=PenLineJoin.Round};
             dc.DrawGeometry(video?pink:milk,outline,video?Rabbit:Cat);
             double blink=1+4*Math.Min(1,Math.Abs(t-(video?.65:.35))/.028);
-            dc.DrawEllipse(blush,null,new Point(25,58),7,4);
-            dc.DrawEllipse(blush,null,new Point(73,58),7,4);
-            dc.DrawEllipse(skin.Ink,null,new Point(34,48),3,blink);
-            dc.DrawEllipse(skin.Ink,null,new Point(63,48),3,blink);
-            dc.DrawGeometry(null,new Pen(skin.Ink,2.4){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round},Smile);
+            var cheek=Tint(blush,flush,heat);
+            dc.DrawEllipse(cheek,null,new Point(25,58),7+heat,4+heat);
+            dc.DrawEllipse(cheek,null,new Point(73,58),7+heat,4+heat);
+            dc.DrawEllipse(skin.Ink,null,new Point(34,48),3+heat,blink);
+            dc.DrawEllipse(skin.Ink,null,new Point(63,48),3+heat,blink);
+            var ink=new Pen(skin.Ink,2.4){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};
+            if(heat<1) {
+                dc.PushOpacity(1-heat);
+                dc.DrawGeometry(null,ink,Smile);
+                dc.Pop();
+            }
+            if(heat>0) Worried(dc,t,ink,blink);
             dc.DrawGeometry(milk,new Pen(skin.Ink,2.6),Paws);
             dc.Pop();dc.Pop();
             double y=h-12;
@@ -367,8 +430,8 @@ namespace VidMK {
             dc.DrawRoundedRectangle(dialGlass,null,bar,5,5);
             dc.PushClip(new RectangleGeometry(bar,5,5));
             dc.PushClip(new RectangleGeometry(new Rect(0,y,w*v,10)));
-            dc.DrawRectangle(skin.Accent,null,bar);
-            var pen=new Pen(stripe,8);
+            dc.DrawRectangle(Tint(skin.Accent,sweet,heat),null,bar);
+            var pen=new Pen(Tint(stripe,sugar,heat),8);
             for(double p=-23+(t*4%1)*22.63;p<w;p+=22.63)
                 dc.DrawLine(pen,new Point(p,y+10),new Point(p+10,y));
             dc.Pop();dc.Pop();
@@ -377,25 +440,26 @@ namespace VidMK {
         static readonly Geometry birds=Geometry.Parse("M112 42q7-7 14 0q6-7 12-6M96 27q4-4 9 0q2-4 7-4");
         static readonly Geometry reflections=Geometry.Parse("M130 100h85m-66 7h108m-103 10h31m17 5h60M39 132h203");
         static readonly Pen flight=new Pen(Skin.Paint("5A7B4B"),1),ripple=new Pen(Skin.Paint("98B092"),1);
-        static DrawingGroup Scene(bool video) {
+        static DrawingGroup Scene(bool video,bool sunset=false) {
             var group=new DrawingGroup();
             using(var dc=group.Open()) {
-                Action<string,string> path=(d,c)=>dc.DrawGeometry(Skin.Paint(c),null,Geometry.Parse(d));
+                Action<string,string,string> path=(d,c,warm)=>dc.DrawGeometry(Skin.Paint(sunset?warm:c),null,Geometry.Parse(d));
+                if(sunset) dc.DrawRectangle(Skin.Glow("FFCC83",.7,.25,.48,.67),null,new Rect(0,0,290,140));
                 if(video) {
-                    dc.DrawEllipse(Skin.Paint("E1E7C7"),null,new Point(207,42),26,26);
-                    path("M0 85 L68 60 119 75 190 46 223 65 290 30V100H0Z","D0E1C3");
-                    path("M0 100Q34 73 83 78T203 82L290 49V140H0Z","94B394");
-                    path("M0 96Q89 86 149 92T290 89V140H0Z","D8E7CC");
-                    path("M174 144Q201 127 233 122T290 90V146Z","668E5B");
-                    path("M239 123l7-48 7 48M251 121l11-69 12 69M277 118l6-41 5 41","466E42");
+                    dc.DrawEllipse(Skin.Paint(sunset?"F88243":"E1E7C7"),null,new Point(207,42),26,26);
+                    path("M0 85 L68 60 119 75 190 46 223 65 290 30V100H0Z","D0E1C3","FAD199");
+                    path("M0 100Q34 73 83 78T203 82L290 49V140H0Z","94B394","E89663");
+                    path("M0 96Q89 86 149 92T290 89V140H0Z","D8E7CC","FFE0A4");
+                    path("M174 144Q201 127 233 122T290 90V146Z","668E5B","B7603E");
+                    path("M239 123l7-48 7 48M251 121l11-69 12 69M277 118l6-41 5 41","466E42","73402B");
                 } else {
-                    dc.DrawEllipse(Skin.Paint("B6CC92"),null,new Point(193,29),18,18);
-                    path("M0 116Q38 73 75 90T147 55T216 44L290 14V142H0Z","D4E3BE");
-                    path("M0 131Q42 98 94 108T167 90T222 70L290 37V142H0Z","AEC996");
-                    path("M86 145L139 131Q169 101 198 110T290 78V145Z","82A97D");
+                    dc.DrawEllipse(Skin.Paint(sunset?"F66E35":"B6CC92"),null,new Point(193,29),18,18);
+                    path("M0 116Q38 73 75 90T147 55T216 44L290 14V142H0Z","D4E3BE","F9CC90");
+                    path("M0 131Q42 98 94 108T167 90T222 70L290 37V142H0Z","AEC996","E39152");
+                    path("M86 145L139 131Q169 101 198 110T290 78V145Z","82A97D","B85837");
                     for(int n=0;n<20;n++) {
                         double x=128+n*8.5,y=134-(x-128)*.33+Math.Sin(n*.4)*5,h=8+n*17%28;
-                        Shape(dc,Skin.Alpha(Skin.Paint("396134"),.33+(n%3)*.13),null,
+                        Shape(dc,Skin.Alpha(Skin.Paint(sunset?"793020":"396134"),.33+(n%3)*.13),null,
                             new Point(x,y-h),new Point(x-6,y),new Point(x+6,y));
                     }
                 }
@@ -405,9 +469,15 @@ namespace VidMK {
         void Landscape(DrawingContext dc,double w,double h,double t) {
             dc.PushTransform(new ScaleTransform(w/290,h/140));
             dc.DrawDrawing(video?shore:hills);
+            if(heat>0) Autumn(dc,t);
             double move=motion?Math.Sin(t*2*Math.PI):0;
             dc.PushTransform(new TranslateTransform((video?4:2)*move,video?0:-1.7*move));
             dc.DrawGeometry(null,video?ripple:flight,video?reflections:birds);
+            if(heat>0) {
+                dc.PushOpacity(heat);
+                dc.DrawGeometry(null,duskInk,video?reflections:birds);
+                dc.Pop();
+            }
             dc.Pop();dc.Pop();
         }
     }

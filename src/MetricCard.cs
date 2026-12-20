@@ -57,6 +57,8 @@ namespace VidMK {
             string current=used.HasValue?used.Value.ToString("F2"):"—";
             string limit=size.HasValue&&size.Value>0?size.Value.ToString("F1"):"";
             double? p=percentUsed.HasValue?(double?)Math.Round(percentUsed.Value):null;
+            if(percentUsed>=PressureCue.Threshold)
+                hint=(video?"专用显存":"物理内存")+"占用较高（≥ "+PressureCue.Threshold+"%）\n"+hint;
             if((host.ToolTip as string)!=hint) {
                 host.ToolTip=hint;
                 AutomationProperties.SetHelpText(host,hint);
@@ -252,8 +254,8 @@ namespace VidMK {
             Style(pct,s.Tone,font,24,FontWeights.Bold);
             firstValue.Foreground=secondValue.Foreground=s.Ink;
             firstValue.FontWeight=secondValue.FontWeight=id==Look.Pine?FontWeights.Normal:FontWeights.DemiBold;
-            if(horizontal) {Horizontal(id);return;}
-            switch(id) {
+            if(horizontal) Horizontal(id);
+            else switch(id) {
                 case Look.Tide: {
                     Tag(19,27);
                     Put(time,w-130,27,111,TextAlignment.Right);
@@ -406,6 +408,7 @@ namespace VidMK {
                     Put(second,17,t+88,w-33);break;
                 }
             }
+            if(pct.Visibility==Visibility.Visible) pct.Foreground=meter.Readout((SolidColorBrush)pct.Foreground);
         }
     }
 }

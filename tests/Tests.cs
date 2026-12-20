@@ -62,6 +62,10 @@ namespace VidMK {
             using (var f=File.Create("build/"+name+".png")) file.Save(f);
         }
         static Panel ReferencePanel() {
+            GpuSample gpu;
+            return ReferencePanel(out gpu);
+        }
+        static Panel ReferencePanel(out GpuSample gpu) {
             var p=new Panel(Path.Combine("build","ReferenceTest"));
             p.Get<CheckBox>("Motion").IsChecked=true;
             p.Get<RadioButton>("AutoGentle").IsChecked=true;
@@ -70,7 +74,7 @@ namespace VidMK {
             p.Get<TextBlock>("Detail").Text="";
             p.Display(new Memory{Total=31.2,Available=8.74,Committed=36.4,Limit=83.2});
             p.Get<TextBlock>("Policy").Visibility=Visibility.Collapsed;
-            var gpu=new GpuSample { Card=new VideoCard{Name="NVIDIA GeForce RTX 4080 SUPER",Total=15.7},Dedicated=9.58,Shared=.84,Load=78 };
+            gpu=new GpuSample { Card=new VideoCard{Name="NVIDIA GeForce RTX 4080 SUPER",Total=15.7},Dedicated=9.58,Shared=.84,Load=78 };
             int i=0;
             foreach(string name in new[]{"X-Plane","NVIDIA Overlay","Chrome","Discord","桌面窗口管理器"}) {
                 gpu.Apps.Add(new GpuApp{Pid=i+1,Name=name,Dedicated=new double[]{8076,593,416,214,175}[i],Shared=new double[]{530,18,127,46,28}[i]});
@@ -203,7 +207,7 @@ namespace VidMK {
             }
             Console.WriteLine("10 skins, live state, CSV reminder, restore and DPI rendering PASS");
         }
-        static async System.Threading.Tasks.Task MeasureUI(Panel panel,Meter view,int period,int duration,GraphicsReader reader) {
+        static async System.Threading.Tasks.Task MeasureUI(Panel panel,Meter view,int period,int duration,GraphicsReader reader,bool high=false) {
             var process=Process.GetCurrentProcess();
             var frames=new System.Collections.Generic.List<double>();
             var clock=Stopwatch.StartNew();
@@ -212,9 +216,12 @@ namespace VidMK {
             int polls=0;
             while(clock.ElapsedMilliseconds<duration) {
                 if(period>0) {
-                    panel.Display(Memory.Read());
+                    var ram=Memory.Read();
+                    if(high) ram.Available=ram.Total*(polls%2==0?.064:.079);
+                    panel.Display(ram);
                     var gpu=await System.Threading.Tasks.Task.Run(()=>reader.Read());
                     Check(gpu!=null,"GPU read during FPS test");
+                    if(high) gpu.Dedicated=gpu.Card.Total*(polls%2==0?.91:.930);
                     panel.DisplayGpu(gpu);
                     polls++;
                 }
@@ -231,7 +238,7 @@ namespace VidMK {
                 ((Skin)panel.Get<ComboBox>("Skin").SelectedItem).Id,period==0?Panel.SampleMilliseconds:period,polls,cost,fps,gaps[(int)(gaps.Length*.95)],gaps.Last());
             Check(fps>=30,"animation rate below 30 fps");
         }
-        static int CheckMotion(bool benchmark,bool soak) {
+        static int CheckMotion(bool benchmark,bool soak,bool high=false) {
             var app=new Application();
             var panel=new Panel(Path.Combine("build","MotionTest"));
             var w=panel.Window;
@@ -260,6 +267,29 @@ namespace VidMK {
                             await MeasureUI(panel,view,period,8000,reader);
                     }
                     Check(panel.Get<RadioButton>("Off").IsChecked==true,"benchmark automatic mode");
+                    if(high) {
+                        var video=(Meter)panel.Get<Border>("VideoChart").Child;
+                        for(int i=0;i<Skin.All.Length;i++) {
+                            picker.SelectedIndex=i;
+                            int frames=0;
+                            video.FrameDrawn=()=>frames++;
+                            await MeasureUI(panel,view,Panel.SampleMilliseconds,3250,reader,true);
+                            video.FrameDrawn=null;
+                            Check(view.Intensity==1 && video.Intensity==1 && frames>=98,"dual high pressure "+i);
+                        }
+                        motion.IsChecked=false;
+                        Check(!view.Motion && !video.Motion && view.Intensity==1 && video.Intensity==1,"high still frame");
+                        motion.IsChecked=true;
+                        w.WindowState=WindowState.Minimized;
+                        await System.Threading.Tasks.Task.Delay(180);
+                        Check(!view.Motion && !video.Motion,"high minimize");
+                        w.WindowState=WindowState.Normal;
+                        await System.Threading.Tasks.Task.Delay(160);
+                        Check(view.Motion && video.Motion && view.Intensity==1 && video.Intensity==1,"high restore");
+                        Console.WriteLine("PASS high RAM and VRAM, real counters with synthetic usage, motion off and restore");
+                        app.Shutdown(0);
+                        return;
+                    }
                     panel.StartSampling();
                     await System.Threading.Tasks.Task.Delay(500);
                     int samples=panel.GpuSamples;
@@ -384,6 +414,8 @@ namespace VidMK {
                 if(args.Length==1 && args[0]=="--alerts"){new Application();CheckAlerts();return 0;}
                 if(args.Length==1 && args[0]=="--layout"){ new Application(); CheckLayouts();return 0; }
                 if(args.Length==1 && args[0]=="--feedback")return CheckFeedback();
+                if(args.Length==1 && args[0]=="--pressure-motion")return CheckMotion(false,false,true);
+                if(args.Length==1 && args[0]=="--pressure"){new Application(); CheckPressure(true);return 0;}
                 if(args.Length==1 && args[0]=="--references") { new Application(); CheckReferences(); return 0; }
                 if(args.Length==1 && args[0]=="--skins") { new Application(); CheckSkins(); return 0; }
                 if (args.Length>0) return Worker();
@@ -476,6 +508,7 @@ namespace VidMK {
                 Render(panel,"compact",484,355,1.25);
                 CheckSkins();
                 CheckPositionMath();
+                CheckPressure(false);
                 CheckLayouts();
                 Console.WriteLine("PASS");
                 return 0;
