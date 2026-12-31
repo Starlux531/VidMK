@@ -49,7 +49,8 @@ namespace VidMK {
                         try {
                             using(var request=EventWaitHandle.OpenExisting(name+"_show"))request.Set();
                         } catch(WaitHandleCannotBeOpenedException) {
-                            MessageBox.Show("VidMK 已在运行，可双击托盘图标打开。","VidMK");
+                            L.Load(folder);
+                            MessageBox.Show(L.T("VidMK 已在运行，可双击托盘图标打开。"),"VidMK");
                         }
                     }
                     return 0;

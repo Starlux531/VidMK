@@ -40,7 +40,7 @@ namespace VidMK {
             skins.ItemsSource=Skin.All;
             string[] prefs=new string[0];
             try { if(File.Exists(AppearanceFile)) prefs=File.ReadAllLines(AppearanceFile); }
-            catch(Exception ex) { Status("无法读取外观设置",ex.Message); }
+            catch(Exception ex) { Status(L.T("无法读取外观设置"),ex.Message); }
             motion.IsChecked=prefs.Length>1 ? prefs[1]!="off" : SystemParameters.ClientAreaAnimation;
             skins.SelectedItem=Skin.All.FirstOrDefault(s=>s.Id.ToString()==prefs.FirstOrDefault()) ?? Skin.All[0];
             skins.SelectionChanged+=(s,e)=>{ if(skins.SelectedItem!=null) { ApplySkin(); SaveAppearance(); } };
@@ -65,7 +65,7 @@ namespace VidMK {
             try {
                 Directory.CreateDirectory(folder);
                 File.WriteAllLines(AppearanceFile,new[]{currentSkin.Id.ToString(),motion.IsChecked==true?"on":"off"});
-            } catch(Exception ex) { Status("本次外观已切换，未能保存",ex.Message); }
+            } catch(Exception ex) { Status(L.T("本次外观已切换，未能保存"),ex.Message); }
         }
         static DoubleAnimation Transition(double start,double end,int ms) {
             return new DoubleAnimation(start,end,TimeSpan.FromMilliseconds(ms)) {
@@ -127,7 +127,7 @@ namespace VidMK {
             Get<Border>("BannerFill").Background=terminal?skin.Accent:Brushes.Transparent;
             TextElement.SetForeground(Get<Canvas>("Banner"),terminal?skin.Contrast:skin.Ink);
             motion.Foreground=terminal?skin.Contrast:skin.Ink;
-            skins.Foreground=skin.Ink;
+            skins.Foreground=Get<ComboBox>("Language").Foreground=skin.Ink;
             Get<Border>("Stripes").Background=Skin.Tile(15.6,17,g=>{
                 g.DrawGeometry(skin.Accent,null,Geometry.Parse("M8 0H15.8L7.8 17H0Z M0 0H.2L0 .5Z M15.6 16.5L15.4 17H15.6Z"));
             });
@@ -184,8 +184,8 @@ namespace VidMK {
                 b.FontWeight=id==Look.Pine?FontWeights.Medium:FontWeights.DemiBold;
                 b.Effect=effect;
                 if(name=="Gentle")
-                    b.ToolTip=(id==Look.Phosphor?"F1 定位，按 Enter 执行。\n":"")+"分批整理空闲后台程序，跳过前台和受保护的进程。";
-                else b.ToolTip=(id==Look.Phosphor?"F2 定位，按 Enter 执行。\n":"")+"全局整理工作集并清空待机缓存，需管理员权限，可能造成卡顿。";
+                    b.ToolTip=(id==Look.Phosphor?L.T("F1 定位，按 Enter 执行。")+"\n":"")+L.T("分批整理空闲后台程序，跳过前台和受保护的进程。");
+                else b.ToolTip=(id==Look.Phosphor?L.T("F2 定位，按 Enter 执行。")+"\n":"")+L.T("全局整理工作集并清空待机缓存，需管理员权限，可能造成卡顿。");
                 Get<TextBlock>(name+"Key").Visibility=Show(id==Look.Phosphor);
                 Get<Viewbox>(name+"Glyph").Visibility=Show(id!=Look.Phosphor);
             }

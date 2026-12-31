@@ -30,7 +30,7 @@ namespace VidMK {
                 throw new Win32Exception();
             double unit = info.Page.ToUInt64() / 1073741824.0;
             if (unit <= 0 || info.Total == UIntPtr.Zero || info.Limit == UIntPtr.Zero)
-                throw new InvalidOperationException("系统未返回有效的内存容量。");
+                throw new InvalidOperationException(L.T("系统未返回有效的内存容量。"));
             return new Memory { Total=unit*info.Total.ToUInt64(), Available=unit*info.Available.ToUInt64(),
                 Committed=unit*info.Commit.ToUInt64(), Limit=unit*info.Limit.ToUInt64() };
         }

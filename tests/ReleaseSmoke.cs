@@ -41,7 +41,9 @@ class ReleaseSmoke {
         if(type.GetField("placement",BindingFlags.Instance|BindingFlags.NonPublic).FieldType!=placement)throw new Exception("Missing window memory");
         if(type.GetField("SimulateRelease",BindingFlags.NonPublic|BindingFlags.Instance)!=null ||
             type.GetMethod("PreviewLabels",BindingFlags.NonPublic|BindingFlags.Instance)!=null)throw new Exception("Unexpected test hooks in release");
-        var p=Activator.CreateInstance(type,new object[]{Path.GetFullPath("build/ReleaseSmokeTest")});
+        var folder=Directory.CreateDirectory(Path.GetFullPath("build/ReleaseSmokeTest"));
+        File.WriteAllText(Path.Combine(folder.FullName,"language.txt"),"zh-CN");
+        var p=Activator.CreateInstance(type,new object[]{folder.FullName});
         var w=(Window)type.GetField("Window").GetValue(p);
         var picker=(ComboBox)w.FindName("Skin");
         var view=(FrameworkElement)w.Content;
@@ -90,6 +92,11 @@ class ReleaseSmoke {
                 if(b.ActualHeight<48 || !b.IsEnabled) throw new Exception("Invalid button "+i+" "+id);
             }
         }
+        var language=(ComboBox)w.FindName("Language");
+        if(language.Items.Count!=18)throw new Exception("Embedded languages");
+        language.SelectedIndex=2;
+        if(((TextBlock)w.FindName("GentleLabel")).Text!="Gentle")throw new Exception("Release language");
+        language.SelectedIndex=0;
         var record=(CheckBox)w.FindName("Record");
         record.IsChecked=true;
         var path=((TextBlock)w.FindName("RecordPath")).Text.Replace("正在记录 · ","");

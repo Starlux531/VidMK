@@ -15,9 +15,9 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("VidMK")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
-[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyVersion("1.0.2.0")]
 [assembly: AssemblyProduct("VidMK")]
 [assembly: AssemblyCompany("TechCore.SZX")]
 [assembly: AssemblyDescription("VidMK by Jack Bluesonar")]
@@ -32,7 +32,7 @@ namespace VidMK {
                 if (args.Length==1 && args[0]=="--strong-once") return GlobalTrim.Strong();
                 return DesktopSession.Open(args);
             } catch (Exception ex) {
-                MessageBox.Show(ex.GetBaseException().Message,"VidMK · 启动失败");
+                MessageBox.Show(ex.GetBaseException().Message,L.T("VidMK · 启动失败"));
                 return 1;
             }
         }
@@ -58,6 +58,8 @@ namespace VidMK {
         WindowMemory placement;
         Forms.NotifyIcon tray;
         Forms.ToolStripMenuItem trayBackground;
+        Forms.ToolStripItem trayOpen,trayExit;
+        bool? activeRelease;
         bool busy, warned;
         Memory memory;
         int Limit { get { return (int)threshold.Value; } }
@@ -68,28 +70,10 @@ namespace VidMK {
             var t=Get<TextBlock>(name);
             if(t.Text!=text)t.Text=text;
         }
-        void Status(string title,string note) {
-            Set("Status",title);
-            var detail=Get<TextBlock>("Detail");
-            if(detail.Text!=note) {
-                var box=Get<Border>("DetailBox");
-                double old=box.ActualHeight;
-                Set("Detail",note);
-                if(motion!=null && Moving && box.ActualWidth>0) {
-                    detail.Measure(new Size(box.ActualWidth,Double.PositiveInfinity));
-                    double height=detail.DesiredSize.Height;
-                    if(Math.Abs(height-old)>1){
-                        var reveal=Transition(old,height,280);
-                        reveal.FillBehavior=FillBehavior.Stop;
-                        box.BeginAnimation(FrameworkElement.HeightProperty,reveal);
-                    }
-                }
-            }
-            Get<TextBlock>("Status").ToolTip=title;
-        }
         static Stream Resource(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }
         public Panel(string settingsDirectory=null) {
             if(settingsDirectory!=null) folder=settingsDirectory;
+            L.Load(folder);
             using (var xaml=Resource("Main.xaml")) Window=(Window)XamlReader.Load(xaml);
             using (var icon=Resource("VidMK.ico"))
                 Window.Icon=BitmapFrame.Create(icon,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
@@ -105,6 +89,7 @@ namespace VidMK {
                 mask.Freeze();
                 Get<System.Windows.Shapes.Rectangle>("CompanyMark").OpacityMask=mask;
             }
+            SetupLanguage();
             SetupSkins();
             SetupMonitoring();
             SetupAlerts();
@@ -121,8 +106,8 @@ namespace VidMK {
             off.Checked+=AutoChanged;
             autoGentle.Checked+=AutoChanged;
             autoStrong.Checked+=AutoChanged;
-            Get<Expander>("More").Expanded+=(s,e)=>Window.Dispatcher.BeginInvoke(
-                new Action(()=>preview.BringIntoView()),DispatcherPriority.Loaded);
+            SetupNotices();
+            Policy();
         }
         internal bool EndingSession,ClosingDown,Started,InTray=true;
         EventWaitHandle showRequest;
@@ -133,8 +118,8 @@ namespace VidMK {
             finally { explicitExit=false; }
         }
         internal void ReportRecovery(bool hidden) {
-            Status("已恢复监测","上次运行意外中断。自动优化、帧间隔采集和记录已关闭。");
-            if(hidden)Notify("VidMK 已恢复监测","自动优化与记录已关闭，可打开窗口重新选择。",Forms.ToolTipIcon.Info);
+            Status(L.T("已恢复监测"),L.T("上次运行意外中断。自动优化、帧间隔采集和记录已关闭。"));
+            if(hidden)Notify("VidMK · "+L.T("已恢复监测"),L.T("自动优化与记录已关闭，可打开窗口重新选择。"),Forms.ToolTipIcon.Info);
         }
         public void Start(EventWaitHandle request=null) {
             showRequest=request;
@@ -148,16 +133,16 @@ namespace VidMK {
                     if (settings.Length>=1) threshold.Value=ParseLimit(settings[0]);
                     if (settings.Length>=2) exclude.Text=settings[1];
                 }
-            } catch (Exception ex) { Status("无法读取排除项，请先检查设置",ex.Message); }
-            var login=new LoginStartup(Get<CheckBox>("LaunchAtLogin"),Assembly.GetExecutingAssembly().Location,Status);
+            } catch (Exception ex) { Status(L.T("无法读取排除项，请先检查设置"),ex.Message); }
+            login=new LoginStartup(Get<CheckBox>("LaunchAtLogin"),Assembly.GetExecutingAssembly().Location,Status);
             Window.Activated+=(s,e)=>login.Refresh();
             var menu=new Forms.ContextMenuStrip();
-            menu.Items.Add("打开 VidMK",null,(s,e)=>Restore());
-            trayBackground=new Forms.ToolStripMenuItem("温和优化",null,(s,e)=>Release(false,false));
+            trayOpen=menu.Items.Add(L.T("打开 VidMK"),null,(s,e)=>Restore());
+            trayBackground=new Forms.ToolStripMenuItem(L.T("温和优化"),null,(s,e)=>Release(false,false));
             menu.Items.Add(trayBackground);
-            menu.Items.Add("退出",null,(s,e)=>ExitFromTray());
+            trayExit=menu.Items.Add(L.T("退出"),null,(s,e)=>ExitFromTray());
             tray=new Forms.NotifyIcon { Icon=System.Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location),
-                Text="VidMK 1.0.1",ContextMenuStrip=menu, Visible=true };
+                Text="VidMK 1.0.2",ContextMenuStrip=menu, Visible=true };
             tray.DoubleClick+=(s,e)=>Restore();
             tray.BalloonTipClicked+=(s,e)=>Restore();
             Window.StateChanged+=(s,e)=>{ if (Window.WindowState==WindowState.Minimized) Window.Hide(); };
@@ -168,7 +153,7 @@ namespace VidMK {
                     Window.Dispatcher.BeginInvoke(new Action(()=>{
                         if(closed)return;
                         Restore();
-                        Status("请稍候","操作完成后即可退出。");
+                        Status(L.T("请稍候"),L.T("操作完成后即可退出。"));
                     }));
                     return;
                 }
@@ -178,7 +163,7 @@ namespace VidMK {
                     Directory.CreateDirectory(folder);
                     File.WriteAllLines(Path.Combine(folder,"settings.txt"),new[]{ Limit.ToString(),
                         exclude.Text.Replace('\r',',').Replace('\n',',') });
-                } catch (Exception ex) { MessageBox.Show("设置未能保存。\n"+ex.Message,"VidMK"); }
+                } catch (Exception ex) { MessageBox.Show(L.T("设置未能保存。")+"\n"+ex.Message,"VidMK"); }
                 timer.Stop(); StopMonitoring(); CloseSession(); tray.Visible=false; tray.Dispose(); menu.Dispose();
             };
             taskbar=FindWindow("Shell_TrayWnd",null);
@@ -265,34 +250,34 @@ namespace VidMK {
             CloseSession();
             Policy();
             if(sender!=autoStrong) {
-                Status(sender==off ? "自动优化已关闭" : "自动温和优化已开启",
-                    sender==off ? "仍可随时点击上方按钮手动优化。" : "仅本次运行有效，最小化后仍会监测内存。");
+                Status(sender==off ? L.T("自动优化已关闭") : L.T("自动温和优化已开启"),
+                    sender==off ? L.T("仍可随时点击上方按钮手动优化。") : L.T("仅本次运行有效，最小化后仍会监测内存。"));
                 return;
             }
             Lock(true);
             try {
-                if(MessageBox.Show(Window,"本次运行期间，达到阈值后将自动清理全系统工作集、写回修改页并清空待机缓存。前台和排除名单中的程序也会受到影响，可能出现明显卡顿。\n\n开启后只申请一次管理员权限。确认开启吗？",
-                    "VidMK · 自动强力优化",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) {
+                if(MessageBox.Show(Window,L.T("本次运行期间，达到阈值后将自动清理全系统工作集、写回修改页并清空待机缓存。前台和排除名单中的程序也会受到影响，可能出现明显卡顿。\n\n开启后只申请一次管理员权限。确认开启吗？"),
+                    L.T("VidMK · 自动强力优化"),MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) {
                     off.IsChecked=true;
                     return;
                 }
-                Status("正在开启自动强力优化…","请确认 Windows 管理员权限提示。");
+                Status(L.T("正在开启自动强力优化…"),L.T("请确认 Windows 管理员权限提示。"));
                 session=await Task.Run(()=>StrongSession.Start());
-                Status("自动强力优化已开启","仅本次运行有效。选择关闭或温和将结束管理员会话。");
+                Status(L.T("自动强力优化已开启"),L.T("仅本次运行有效。选择关闭或温和将结束管理员会话。"));
             } catch(Exception ex) {
                 off.IsChecked=true;
-                Status("自动强力优化未开启",ex.Message);
+                Status(L.T("自动强力优化未开启"),ex.Message);
             } finally { Lock(false); Policy(); }
         }
         void Policy() {
-            Set("ThresholdText",String.Format("阈值 {0}%",Limit));
+            Set("ThresholdText",L.F("阈值 {0}%",Limit));
             bool heavy=autoStrong.IsChecked==true;
-            string policy=off.IsChecked==true ? "选择温和或强力后生效，退出时自动关闭。" :
-                heavy ? "持续 30 秒触发，间隔 20 分钟。会影响所有程序。" :
-                String.Format("持续 10 秒触发，目标 {0}%。每轮至少间隔 45 秒。",Limit-3);
+            string policy=off.IsChecked==true ? L.T("选择温和或强力后生效，退出时自动关闭。") :
+                heavy ? L.T("持续 30 秒触发，间隔 20 分钟。会影响所有程序。") :
+                L.F("持续 10 秒触发，目标 {0}%。每轮至少间隔 45 秒。",Limit-3);
             double remaining=guard.Remaining(Now,heavy);
             if(!busy && off.IsChecked!=true && remaining>0)
-                policy=String.Format("冷却中，{0} 秒后可再次自动优化。",Math.Ceiling(remaining));
+                policy=L.F("冷却中，{0} 秒后可再次自动优化。",Math.Ceiling(remaining));
             Set("Policy",policy);
             Get<TextBlock>("Policy").Visibility=Show(off.IsChecked!=true);
             Get<DockPanel>("Modes").ToolTip=policy;
@@ -301,12 +286,12 @@ namespace VidMK {
         public void Display(Memory m) {
             memory=m;
             string commit=String.Format("{0:F1} / {1:F1} GiB",m.Committed,m.Limit);
-            string hint=String.Format("已用 {0:F2} / {1:F1} GiB　可用 {2:F2} GiB\n系统提交 {3}（{4:F0}%）　剩余额度 {5:F2} GiB",
+            string hint=L.F("已用 {0:F2} / {1:F1} GiB　可用 {2:F2} GiB\n系统提交 {3}（{4:F0}%）　剩余额度 {5:F2} GiB",
                 m.Total-m.Available,m.Total,m.Available,commit,m.CommitPercent,Math.Max(0,m.Limit-m.Committed));
             ramCard.Read(m.Total-m.Available,m.Total,m.UsedPercent,Size(m.Available),commit,hint);
 
             Alert(false,m.CommitPercent>=90 ? (double?)m.CommitPercent : null);
-            Set("Live",DateTime.Now.ToString("HH:mm:ss")+"  ·  实时监测");
+            Set("Live",DateTime.Now.ToString("HH:mm:ss")+"  ·  "+L.T("实时监测"));
             Policy();
 
         }
@@ -316,7 +301,7 @@ namespace VidMK {
                 PollGraphics(memory);
                 if (memory.CommitPercent>=90 && !warned) {
                     warned=true;
-                    Notify("系统提交量接近上限","请先保存工作，再关闭暂时不用的程序。",Forms.ToolTipIcon.Warning);
+                    Notify(L.T("系统提交量接近上限"),L.T("请先保存工作，再关闭暂时不用的程序。"),Forms.ToolTipIcon.Warning);
                 } else if (memory.CommitPercent<85) warned=false;
                 int focus=Cleaner.Foreground();
                 if(focus!=0 && focus!=ownId) lastForeground=focus;
@@ -324,13 +309,13 @@ namespace VidMK {
                 bool heavy=autoStrong.IsChecked==true;
                 if(heavy && (session==null || !session.Alive)) {
                     off.IsChecked=true;
-                    Status("自动优化已关闭","管理员会话已结束，请重新选择自动优化模式。");
-                    Notify("自动优化已关闭","管理员会话已结束。",Forms.ToolTipIcon.Warning);
+                    Status(L.T("自动优化已关闭"),L.T("管理员会话已结束，请重新选择自动优化模式。"));
+                    Notify(L.T("自动优化已关闭"),L.T("管理员会话已结束。"),Forms.ToolTipIcon.Warning);
                     return;
                 }
                 if(guard.Due(Now,memory.UsedPercent,Limit,heavy)) Release(heavy,true);
             } catch (Exception ex) {
-                guard.Reset(); Set("Live","监测中断"); Status("读取内存失败",ex.Message);
+                guard.Reset(); Set("Live",L.T("监测中断")); Status(L.T("读取内存失败"),ex.Message);
             }
         }
         void Lock(bool value) {
@@ -351,15 +336,23 @@ namespace VidMK {
                 var result=await Task.Run(()=>Cleaner.Background(rules,true,false,85,lastForeground));
                 string list=String.Join("\r\n",result.Names.GroupBy(s=>s,StringComparer.OrdinalIgnoreCase)
                     .OrderBy(g=>g.Key).Select(g=>g.Key+"    × "+g.Count()));
-                var box=new TextBox { IsReadOnly=true, Text=list.Length==0 ? "当前没有符合条件的后台进程。" : list,
+                var box=new TextBox { IsReadOnly=true, Text=list.Length==0 ? L.T("当前没有符合条件的后台进程。") : list,
                     Background=Window.Background,Foreground=Window.Foreground,
                     Padding=new Thickness(14), BorderThickness=new Thickness(0), TextWrapping=TextWrapping.Wrap,
                     VerticalScrollBarVisibility=ScrollBarVisibility.Auto,FontSize=14,FontFamily=Window.FontFamily };
-                new Window {Owner=Window,Title="温和优化 · "+result.Eligible+" 个候选进程",
+                new Window {Owner=Window,Title=L.F("{0} · 候选进程 {1}",L.T("温和优化"),result.Eligible),
                     WindowStartupLocation=WindowStartupLocation.CenterOwner,Width=380,Height=Math.Min(410,Window.Height),
                     Content=box,Icon=Window.Icon}.ShowDialog();
-            } catch (Exception ex) { Status("无法预览",ex.Message); }
+            } catch (Exception ex) { Status(L.T("无法预览"),ex.Message); }
             finally { Lock(false); }
+        }
+        static string ActionName(bool global,bool automatic) {
+            string name=L.T(global?"强力优化":"温和优化");
+            return automatic?L.F("自动{0}",name):name;
+        }
+        string ProgressMessage(bool global,bool automatic) {
+            return L.F("正在执行{0}…  {1}",ActionName(global,automatic),
+                L.T(global?"全局整理期间可能卡顿":"正在分批整理空闲后台"));
         }
         async void Release(bool global,bool automatic) {
             if (busy) return;
@@ -377,7 +370,8 @@ namespace VidMK {
                 if(automatic) BeginReleaseVisual(global);
                 string action=(automatic ? "自动" : "")+(global ? "强力优化" : "温和优化");
                 RecordSample(before,latest,mode+"_start",vramBefore,trigger+"开始 · 阈值 "+limit+"%");
-                Status("正在执行"+action+"…  "+(global?"全局整理期间可能卡顿":"正在分批整理空闲后台"),"");
+                Status(ProgressMessage(global,automatic),"");
+                int processed=-1,failed=0;
                 bool incomplete=false,nothingToDo=false;
 #if PROBE
                 if(SimulateRelease==null)throw new InvalidOperationException("No simulated release configured.");
@@ -387,12 +381,13 @@ namespace VidMK {
                 if (global) {
                     if(session!=null) await Task.Run(()=>session.Run());
                     else if(!automatic) await Task.Run(()=>StrongSession.Once());
-                    else throw new InvalidOperationException("管理员会话已结束。");
+                    else throw new InvalidOperationException(L.T("管理员会话已结束。"));
                     action+="完成";
                 } else {
                     var rules=new Protection(exclude.Text);
                     int previous=lastForeground;
                     var result=await Task.Run(()=>Cleaner.Background(rules,false,automatic,limit,previous));
+                    processed=result.Done; failed=result.Failed;
                     action+=" · 已处理 "+result.Done+" 个进程";
                     incomplete=result.Failed>0;
                     if (result.Failed>0) action+="，失败 "+result.Failed+" 个";
@@ -413,21 +408,32 @@ namespace VidMK {
                 string resultNote=(automatic?"自动":"手动")+" · "+action+(incomplete?"（部分失败）":"");
                 string commitDelta=String.Format("系统提交 {0:F2} → {1:F2} GiB",before.Committed,after.Committed);
                 RecordSample(after,latest,mode+"_end",vramAfter,resultNote+" · "+delta+"　"+commitDelta);
-                Status(DateTime.Now.ToString("HH:mm:ss")+"   "+action,delta);
-                if (!Window.IsVisible && (!automatic || global)) Notify(action,delta,Forms.ToolTipIcon.Info);
+                // Keep diagnostics in the CSV's original language. Format UI at completion
+                // so switching languages mid-operation also changes the final result.
+                string name=ActionName(global,automatic);
+                string resultText=nothingToDo ? L.T("暂无需要处理的后台进程") :
+                    processed<0 ? L.F("{0}完成",name) : L.F("{0} · 已处理 {1} 个进程",name,processed);
+                if(failed>0) resultText+=" · "+L.F("失败 {0} 个",failed);
+                string details=L.F("可用内存 {0:F2} → {1:F2} GiB（{2:+0.00;-0.00;0.00} GiB）",
+                    before.Available,after.Available,after.Available-before.Available);
+                if(vramBefore.HasValue && vramAfter.HasValue)
+                    details+="　　"+L.F("专用显存占用 {0:F2} → {1:F2} GiB（{2:+0.00;-0.00;0.00} GiB）",vramBefore,vramAfter,vramAfter-vramBefore);
+                Status(DateTime.Now.ToString("HH:mm:ss")+"   "+resultText,details);
+                if (!Window.IsVisible && (!automatic || global)) Notify(resultText,details,Forms.ToolTipIcon.Info);
             } catch (System.ComponentModel.Win32Exception ex) {
                 outcome=ex.NativeErrorCode==1223 ? FeedbackOutcome.Interrupted : FeedbackOutcome.Error;
                 RecordSample(memory,latest,mode+(ex.NativeErrorCode==1223?"_cancel":"_error"),null,
                     trigger+(ex.NativeErrorCode==1223?"已取消":"出错")+" · Win32 "+ex.NativeErrorCode);
-                Status(ex.NativeErrorCode==1223 ? "已取消强力优化" : "操作失败",ex.Message);
+                Status(ex.NativeErrorCode==1223 ? L.T("已取消强力优化") : L.T("操作失败"),ex.Message);
             } catch (Exception ex) {
                 outcome=FeedbackOutcome.Error;
-                string reason=ex.Message.StartsWith("强力优化中止，返回码 ") ? ex.Message :
+                var stopped=ex as StrongSession.FailureException;
+                string reason=stopped!=null ? stopped.Diagnostic :
                     ex.GetType().Name+" · 0x"+ex.HResult.ToString("X8");
                 RecordSample(memory,latest,mode+"_error",null,trigger+"出错 · "+reason);
                 if(global && session!=null) off.IsChecked=true;
-                Status("操作失败",ex.Message);
-                if (!Window.IsVisible) Notify("操作失败",ex.Message,Forms.ToolTipIcon.Warning);
+                Status(L.T("操作失败"),ex.Message);
+                if (!Window.IsVisible) Notify(L.T("操作失败"),ex.Message,Forms.ToolTipIcon.Warning);
             } finally {
                 Lock(false);
                 EndReleaseVisual(global,outcome);
@@ -443,11 +449,29 @@ namespace VidMK {
             fade.FillBehavior=FillBehavior.Stop;
             button.BeginAnimation(UIElement.OpacityProperty,fade);
         }
+        internal void RefreshActionLanguage() {
+            if(trayOpen!=null) {
+                trayOpen.Text=L.T("打开 VidMK");
+                trayBackground.Text=L.T("温和优化");
+                trayExit.Text=L.T("退出");
+            }
+            foreach(bool global in new[]{false,true}) {
+                var label=Get<TextBlock>(global?"StrongLabel":"GentleLabel");
+                label.BeginAnimation(FrameworkElement.WidthProperty,null);
+                label.Text=ActionText(global,activeRelease==global);
+            }
+            if(threshold!=null) Policy();
+        }
+        static string ActionText(bool global,bool active) {
+            string name=L.T(global?"强力优化":"温和优化");
+            return active ? L.F("{0}中…",name) : name;
+        }
         void ActionLabel(bool global,bool active) {
+            activeRelease=active?(bool?)global:null;
             var label=Get<TextBlock>(global?"StrongLabel":"GentleLabel");
             double from=label.ActualWidth;
             label.BeginAnimation(FrameworkElement.WidthProperty,null);
-            label.Text=(global?"强力优化":"温和优化")+(active?"中…":"");
+            label.Text=ActionText(global,active);
             if(!Moving||from<=0)return;
             label.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
             var width=Transition(from,Math.Ceiling(label.DesiredSize.Width),180);

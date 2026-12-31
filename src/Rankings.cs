@@ -54,7 +54,7 @@ namespace VidMK {
         }
         int RowCount() {
             int capacity=Math.Min(MaxRows,(int)((innerHeight-52)/30));
-            return Math.Max(5,Math.Min(capacity,apps==null?0:apps.Count));
+            return Math.Max(5,capacity);
         }
         public void Use(Skin s) {
             skin=s;
@@ -83,7 +83,7 @@ namespace VidMK {
                     cells[i,j].Foreground=tint?skin.Tone:skin.Ink;
                     cells[i,j].FontWeight=((j==0&&(selected||i==0))||(skin.Id==Look.Press&&i==0))?FontWeights.DemiBold:FontWeights.Normal;
                 }
-                Set(i,0,a==null?(i==0?"暂无进程数据":""):(selected?"▸ ":"")+a.Name);
+                Set(i,0,a==null?(i==0?L.T("暂无进程数据"):""):(selected?"▸ ":"")+a.Name);
                 Set(i,1,a==null?"":a.Dedicated.ToString("F0"));
                 Set(i,2,a==null?"":a.Shared.ToString("F0"));
                 row.ToolTip=a==null?null:a.ToString();

@@ -258,6 +258,14 @@ namespace VidMK {
                     await System.Threading.Tasks.Task.Delay(220);
                     Check(picker.IsDropDownOpen && ((ComboBoxItem)picker.ItemContainerGenerator.ContainerFromIndex(9)).ActualHeight>0,"skin popup");
                     picker.IsDropDownOpen=false;
+                    var language=panel.Get<ComboBox>("Language");
+                    language.IsDropDownOpen=true;
+                    await System.Threading.Tasks.Task.Delay(220);
+                    Check(language.IsDropDownOpen && ((ComboBoxItem)language.ItemContainerGenerator.ContainerFromIndex(0)).ActualHeight>0,"language popup");
+                    language.SelectedIndex=2;
+                    language.IsDropDownOpen=false;
+                    Check(panel.Get<TextBlock>("GentleLabel").Text=="Gentle","English switch");
+                    language.SelectedIndex=0;
                     var reader=new GraphicsReader();
                     if(benchmark) {
                         picker.SelectedIndex=(int)Look.Candy;
@@ -412,6 +420,7 @@ namespace VidMK {
                 if(args.Length==1 && args[0]=="--csv")return CsvTest();
                 if(args.Length==1 && args[0]=="--window")return WindowTests();
                 if(args.Length==1 && args[0]=="--alerts"){new Application();CheckAlerts();return 0;}
+                if(args.Length==1 && args[0]=="--languages"){ new Application(); Languages(true);return 0; }
                 if(args.Length==1 && args[0]=="--layout"){ new Application(); CheckLayouts();return 0; }
                 if(args.Length==1 && args[0]=="--feedback")return CheckFeedback();
                 if(args.Length==1 && args[0]=="--pressure-motion")return CheckMotion(false,false,true);
@@ -509,6 +518,7 @@ namespace VidMK {
                 CheckSkins();
                 CheckPositionMath();
                 CheckPressure(false);
+                Languages(false);
                 CheckLayouts();
                 Console.WriteLine("PASS");
                 return 0;

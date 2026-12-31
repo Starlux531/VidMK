@@ -97,7 +97,7 @@ namespace VidMK {
                 window.WindowStartupLocation=WindowStartupLocation.Manual;
                 window.Left=r.Left;window.Top=r.Top;window.Width=r.Width;window.Height=r.Height;
                 saved=line;
-            } catch(Exception ex) { report("无法读取窗口位置",ex.Message); }
+            } catch(Exception ex) { report(L.T("无法读取窗口位置"),ex.Message); }
         }
 
         void Save() {
@@ -116,7 +116,7 @@ namespace VidMK {
                 if(File.Exists(path))File.Replace(tmp,path,null);
                 else File.Move(tmp,path);
                 saved=value;
-            } catch(Exception ex) { report("窗口位置未保存",ex.Message); }
+            } catch(Exception ex) { report(L.T("窗口位置未保存"),ex.Message); }
         }
 
         public void Show() {

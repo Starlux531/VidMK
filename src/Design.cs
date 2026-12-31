@@ -6,14 +6,20 @@ namespace VidMK {
     internal enum Look { Tide, Forge, Phosphor, Rouge, Orbit, Aqua, Press, Plan, Candy, Pine }
 
     // Original design tokens. All drawing is native WPF; no browser or external theme files.
-    internal sealed class Skin {
+    internal sealed class Skin : System.ComponentModel.INotifyPropertyChanged {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        internal void Translate() {
+            var changed=PropertyChanged;
+            if(changed!=null) changed(this,new System.ComponentModel.PropertyChangedEventArgs(String.Empty));
+        }
         public readonly Look Id;
         public readonly string Name,Font;
         public readonly int Radius;
         public readonly SolidColorBrush Back,Surface,Well,Ink,Sub,Accent,Contrast,Hair;
         public SolidColorBrush Tone { get { return Id==Look.Press ? Ink : Accent; } }
         public SolidColorBrush Swatch { get { return Accent; } }
-        public string Label { get { return ((int)Id<5 ? "深色" : "浅色")+" · "+Name; } }
+        public string Label { get { return L.T((int)Id<5 ? "深色" : "浅色")+" · "+ShortName; } }
+        public string ShortName {get{return L.T(Name);}}
         public static SolidColorBrush Paint(string hex) {
             var brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString("#"+hex));
             brush.Freeze();

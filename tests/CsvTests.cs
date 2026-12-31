@@ -76,7 +76,12 @@ namespace VidMK {
                     p.StartSampling();
                     await Task.Delay(600);
                     record.IsChecked=true;
-                    await Task.Delay(750);
+                    var language=p.Get<ComboBox>("Language");
+                    language.SelectedIndex=2;
+                    await Task.Delay(400);
+                    Check(record.IsChecked==true && p.Get<TextBlock>("RecordPath").Text.Contains(L.T("正在记录")),"recording language");
+                    language.SelectedIndex=0;
+                    await Task.Delay(350);
                     foreach(int test in new[]{0,1,2}) {
                         p.SimulateRelease=_=>{
                             if(test==1)throw new System.ComponentModel.Win32Exception(1223);
@@ -99,6 +104,12 @@ namespace VidMK {
                     int n=lines.Count(line=>line.Contains(",sample,"));
                     Check(n>=5 && lines.Last().Contains(",summary,"),"samples");
                     Check(p.Get<TextBlock>("RecordPath").ToolTip.ToString().Contains("专用显存最高"),"summary tooltip");
+                    var receipt=p.Get<TextBlock>("RecordPath");
+                    string summary=receipt.ToolTip.ToString();
+                    language.SelectedIndex=2;
+                    Check(receipt.ToolTip.ToString()!=summary && receipt.Text.Contains(Panel.DiagnosisReminder) &&
+                        p.Get<Border>("NoticeCard").Visibility==Visibility.Visible,"localized receipt");
+                    language.SelectedIndex=0;
                     Render(p,"csv-saved",736,492,1);
                     record.IsChecked=true;
                     Check(p.Get<Button>("LocateRecord").Visibility==Visibility.Collapsed &&

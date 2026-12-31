@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -19,8 +20,8 @@ namespace VidMK {
             return Math.Max(low,Math.Min(high,value));
         }
 
-        // The grid measures the banner and the actual footer (including live notices).
-        // The middle row owns the remaining space. Nothing inside it requests more height.
+        // Only window dimensions and theme determine the dashboard bounds.
+        // Transient text is measured on its own canvas, never by the outer grid.
         void LayoutSkin() {
             if(currentSkin==null)return;
             var shell=Get<Grid>("Shell");
@@ -32,10 +33,10 @@ namespace VidMK {
             if(id==Look.Phosphor)margin=21;
             if(id==Look.Candy || id==Look.Press)margin=tiny?16:24;
             if(id==Look.Rouge)margin=tiny?21:30;
-            double head=Header(width,margin,large,tiny);
+            Header(width,margin,large,tiny);
             double bottom=ClampSize((height-370)/25+4,4,16);
             Get<StackPanel>("Footer").Margin=new Thickness(margin,6,margin,bottom);
-            Get<ScrollViewer>("Notices").MaxHeight=ClampSize(height-head-28-bottom-340,68,235);
+            FitFooter(width-2*margin);
 
             var stage=Get<Canvas>("Stage");
             if(stage.ActualWidth<410 || stage.ActualHeight<100)return;
@@ -153,6 +154,13 @@ namespace VidMK {
             var second=Area(first.Right+opGap,actions.Top,first.Width,actions.Height);
             Place("Gentle",first);Place("Strong",second);
             ArrangeModes(settings);
+            PositionNotice(width,margin,stage.ActualHeight,Math.Min(settings.Top,actions.Top)*scale);
+            foreach(string key in new[]{"Gentle","Strong"}) {
+                var label=Get<TextBlock>(key+"Label");
+                label.MaxWidth=Math.Max(55,first.Width-(console?57:42));
+                label.TextTrimming=TextTrimming.CharacterEllipsis;
+                label.FontSize=first.Width<180?14:15;
+            }
             Place(feedback,Area(0,0,actual,h));
             feedback.ArrangeArt(ram,video,first,second,ramCard.GraphRect,videoCard.GraphRect);
         }
@@ -191,18 +199,35 @@ namespace VidMK {
             Place("BannerFill",Area(padding,y-19,width-2*padding,38));
             var tools=Get<StackPanel>("HeaderTools");
             Canvas.SetTop(tools,y-15);
-            bool stripe=forge&&!small;
+            bool stripe=forge&&width>=816;
             Canvas.SetRight(tools,padding+(stripe?124:terminal?13:0));
             var stripes=Get<Border>("Stripes");
             stripes.Visibility=Show(stripe);
             Canvas.SetRight(stripes,padding);Canvas.SetTop(stripes,y-8.5);
-            motion.Margin=new Thickness(0,0,small?8:12,0);
-            skins.Width=small?117:130;
-            Get<TextBlock>("SkinCaption").Visibility=Show(width>=(stripe?752:deco?680:646));
-            Get<StackPanel>("Clock").Visibility=Show(width>=(stripe?855:deco?930:id==Look.Press?890:740));
-            var caption=Get<TextBlock>("PressCaption");
+            var lang=Get<ComboBox>("Language");
+            var clockPanel=Get<StackPanel>("Clock");
+            var skinLabel=Get<TextBlock>("SkinCaption");
             var brand=Get<StackPanel>("Brand");
             brand.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            double anchor=center?Canvas.GetLeft(ident)+logoWidth:Canvas.GetLeft(brand)+brand.DesiredSize.Width;
+            double room=width-Canvas.GetRight(tools)-anchor-7;
+            motion.Margin=new Thickness(0,0,small?6:10,0);
+            motion.FontSize=small?11:12;
+            motion.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            double free=room-motion.DesiredSize.Width;
+            lang.Tag=free<220?"CompactLanguage":"Language";
+            lang.Width=free<220?54:76;
+            free-=lang.Width+6;
+            bool compact=free<152;
+            skins.Tag=free<76?"SwatchOnly":compact?"CompactSkin":null;
+            skins.Width=free<76?46:Math.Min(compact?116:156,free);
+            free-=skins.Width;
+            skinLabel.Visibility=Visibility.Visible;
+            skinLabel.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            skinLabel.Visibility=Show(free>=skinLabel.DesiredSize.Width+4);
+            if(skinLabel.Visibility==Visibility.Visible)free-=skinLabel.DesiredSize.Width;
+            clockPanel.Visibility=Show(free>=clockPanel.Width+20 && width>=(deco?930:id==Look.Press?890:740));
+            var caption=Get<TextBlock>("PressCaption");
             tools.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
             double available=Canvas.GetLeft(brand)+brand.DesiredSize.Width+10;
             double middle=width-Canvas.GetRight(tools)-tools.DesiredSize.Width-10-available;
@@ -267,11 +292,40 @@ namespace VidMK {
                 selector.FontSize=width<228?12:Math.Min(16,13+Math.Floor(extra/10));
                 double fs=width<220?16:Math.Min(21,18+Math.Floor(extra/9));
                 Get<TextBlock>("TargetMemory").FontSize=Get<TextBlock>("FrameValue").FontSize=fs;
+                var frame=Get<CheckBox>("FrameCheck");
+                frame.Content=" "+L.T("帧间隔");
+                frame.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                if(frame.DesiredSize.Width+55>(width-7)/2)frame.Content=" ms";
+            }
+        }
+        void FitFooter(double width) {
+            var controls=new Control[]{Get<ToggleButton>("Exclusions"),Get<CheckBox>("SystemAlerts"),
+                Get<CheckBox>("LaunchAtLogin"),Get<CheckBox>("Record")};
+            // Reserve a stable slot for two warnings, also with longer translations.
+            for(int i=0;i<4;i++) {
+                controls[3].SetCurrentValue(ContentControl.ContentProperty,i==3?" CSV":" "+L.T("记录 CSV"));
+                double used=0;
+                foreach(var item in controls) {
+                    item.Margin=new Thickness(item==controls[0]?0:i==0?12:i==1?6:4,0,0,0);
+                    item.FontSize=i>=2?11:12;
+                    item.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                    used+=item.DesiredSize.Width;
+                }
+                if(used<=width-140)break;
             }
         }
         void ArrangeModes(Rect rect) {
             bool split=rect.Width<412 && rect.Height>=60;
             double mode=currentSkin.Font=="Consolas"?242:234;
+            var title=Get<TextBlock>("AutoTitle");
+            title.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            double tabWidth=Math.Max(38,(mode-title.DesiredSize.Width-6)/3);
+            foreach(string name in new[]{"Off","AutoGentle","AutoStrong"}) {
+                var option=Get<RadioButton>(name);
+                option.FontSize=13;
+                option.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                if(option.DesiredSize.Width+3>tabWidth)option.FontSize=Math.Max(10,Math.Floor(13*tabWidth/(option.DesiredSize.Width+3)));
+            }
             double y=split?rect.Y:rect.Y+(rect.Height-34)/2;
             Place("Modes",Area(rect.X,y,mode,34));
             if(split) Place("LimitField",Area(rect.X,rect.Bottom-23,rect.Width,26));

@@ -150,8 +150,31 @@ namespace VidMK {
                 app!=null && longest>0?N(longest):"",Field(String.Join("；",notes))));
         }
 
+        // Capture only the immutable display values. The language can change after the file is closed.
+        TimeSpan length;
+        internal Func<string> SummaryDisplay() {
+            string duration=TimeSpan.FromSeconds(Math.Floor(length.TotalSeconds)).ToString("c",Inv);
+            string lowRam=ram.Describe("GiB"),lowCommit=commit.Describe("GiB"),peak=video.Describe("GiB");
+            string longest=everTracked?frame.Describe("ms"):"—";
+            int count=samples,done=ends,errors=failures;
+            string open=pending;
+            var flags=signals.ToArray();
+            return ()=>{
+                var lines=new List<string>{duration+" · "+L.F("{0} 次定时采样",count)};
+                foreach(string signal in flags) {
+                    var parts=signal.Split(new[]{" ≥ "},StringSplitOptions.None);
+                    lines.Add(L.T(parts[0])+(parts.Length==1 ? "" : " ≥ "+(parts[1]=="1 秒"?"1 s":parts[1])));
+                }
+                foreach(var pair in new[]{new[]{"可用内存最低",lowRam},new[]{"提交剩余额度最低",lowCommit},
+                        new[]{"专用显存最高",peak},new[]{"最长帧提交间隔",longest}})
+                    lines.Add(L.T(pair[0])+" "+(pair[1]=="无读数"?"—":pair[1]));
+                lines.Add(L.F("优化复测 {0} 次，取消或出错 {1} 次",done,errors));
+                if(open!=null)lines.Add(L.T("停止记录时尚未复测")+" "+open);
+                return String.Join("\n",lines);
+            };
+        }
         public string Finish() {
-            TimeSpan length=elapsed.Elapsed;
+            length=elapsed.Elapsed;
             string duration=(length.Days==0?"":length.Days+" 天 ")+length.ToString(@"hh\:mm\:ss",Inv);
             string summary="时长 "+duration+" · "+samples+" 次定时采样"+
                 "；监测标记 "+(signals.Count==0?"无":String.Join("、",signals))+

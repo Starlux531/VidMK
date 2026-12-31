@@ -34,7 +34,7 @@ namespace VidMK {
             plot=new Border {Child=meter,IsHitTestVisible=false};
             surface.Children.Add(plot);
             owner.RegisterName(video?"VideoChart":"RamChart",plot);
-            title=Text(video?"专用显存":"物理内存");
+            title=Text(L.T(video?"专用显存":"物理内存"));
             kind=Text(video?"VRAM":"RAM");
             number=Text("—",video?"Video":"Used");
             total=Text("",video?"VideoTotal":"Physical");
@@ -43,7 +43,7 @@ namespace VidMK {
             first=Text("",video?"Shared":"Available"); second=Text("",video?"GpuLoad":"Commit");
             first.Inlines.Add(firstLabel);first.Inlines.Add(firstValue);
             second.Inlines.Add(secondLabel);second.Inlines.Add(secondValue);
-            time=Text("最近 60 秒");
+            time=Text(L.T("最近 60 秒"));
         }
         TextBlock Text(string value,string name=null) {
             var item=new TextBlock {Text=value,TextWrapping=TextWrapping.NoWrap,TextTrimming=TextTrimming.CharacterEllipsis,
@@ -58,7 +58,7 @@ namespace VidMK {
             string limit=size.HasValue&&size.Value>0?size.Value.ToString("F1"):"";
             double? p=percentUsed.HasValue?(double?)Math.Round(percentUsed.Value):null;
             if(percentUsed>=PressureCue.Threshold)
-                hint=(video?"专用显存":"物理内存")+"占用较高（≥ "+PressureCue.Threshold+"%）\n"+hint;
+                hint=L.T(video?"专用显存":"物理内存")+" · "+L.T("占用较高")+" (≥ "+PressureCue.Threshold+"%)\n"+hint;
             if((host.ToolTip as string)!=hint) {
                 host.ToolTip=hint;
                 AutomationProperties.SetHelpText(host,hint);
@@ -69,6 +69,8 @@ namespace VidMK {
         }
         public void Use(Skin s) {
             skin=s; meter.Use(s);
+            Set(title,L.T(video?"专用显存":"物理内存"));
+            Set(time,L.T("最近 60 秒"));
             Set(kind,video?"VRAM":"RAM");
             var id=s.Id;
             frame.Effect=null; frame.Background=null;frame.BorderBrush=null;
@@ -107,11 +109,11 @@ namespace VidMK {
             string suffix=value=="—"?"":" GiB";
             Set(number,fraction?value+(capacity==""?"":" / "+capacity)+suffix:id==Look.Press?value+suffix:value);
             Set(unit,suffix.Length==0?"":"GiB");
-            Set(total,capacity==""?"":(id==Look.Tide?"/ ":"共 ")+capacity+" GiB");
+            Set(total,capacity==""?"":(id==Look.Tide?"/ ":L.T("共")+" ")+capacity+" GiB");
             Set(pct,percent.HasValue?percent.Value.ToString("F0")+"%":"—");
-            Set(firstLabel,(!horizontal&&id==Look.Pine&&capacity!=""?"共 "+capacity+" GiB　":"")+(video?"共享 ":"可用 "));
+            Set(firstLabel,(!horizontal&&id==Look.Pine&&capacity!=""?L.T("共")+" "+capacity+" GiB　":"")+L.T(video?"共享":"可用")+" ");
             Set(firstValue,detail1);
-            Set(secondLabel,video?"GPU 负载 ":"提交 ");
+            Set(secondLabel,L.T(video?"GPU 负载":"提交")+" ");
             Set(secondValue,detail2);
             if(w>0) ArrangeText();
         }
@@ -148,6 +150,7 @@ namespace VidMK {
             Box(item,x,centre-item.DesiredSize.Height/2,available,item.DesiredSize.Height+1);
         }
         void Tag(double x,double y,bool center=false,bool abbr=true) {
+            if(title.Text==kind.Text)abbr=false;
             double tw=Natural(title)+2,kw=abbr?Natural(kind)+2:0;
             if(center)x=(w-tw-(abbr?kw+8:0))/2;
             Put(title,x,y,tw);
@@ -284,7 +287,8 @@ namespace VidMK {
                     double dy=(h-74)/2;
                     Style(kind,s.Accent,mono,compact?15:18,FontWeights.Bold);
                     Style(title,s.Sub,body,12,FontWeights.Normal);
-                    Put(kind,0,16+dy,x-6);Put(title,0,38+dy,x-6);
+                    if(title.Text==kind.Text)Put(kind,0,26+dy,x-6);
+                    else { Put(kind,0,16+dy,x-6);Put(title,0,38+dy,x-6); }
                     pct.FontSize=compact?22:27;
                     Put(pct,w-66,26+dy,66,TextAlignment.Right);
                     Chart(x,12+dy*.4,w-x-(compact?61:79),28+dy*1.15);
@@ -299,7 +303,7 @@ namespace VidMK {
                     Chart((w-(compact?76:98))/2,start,compact?76:98,fh);
                     title.FontSize=wide?16:14;
                     Put(title,4,start+fh+19,w-8,TextAlignment.Center);
-                    kind.Foreground=s.Tone;Set(kind,video?"V R A M":"R A M");
+                    kind.Foreground=s.Tone;Set(kind,video?(title.Text=="VRAM"?"G P U":"V R A M"):"R A M");
                     Put(kind,4,start+fh+40,w-8,TextAlignment.Center);
                     Style(pct,Skin.Paint("FFF3E8"),serif,compact?33:42,FontWeights.Normal);
                     pct.FontStyle=FontStyles.Italic;

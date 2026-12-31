@@ -61,7 +61,7 @@ namespace VidMK {
         public readonly int Pid;
         static string Channel(Guid key) { return @"Local\VidMKFrames_"+key.ToString("N"); }
         public Frames(int pid) {
-            if(!File.Exists(tool)) throw new IOException("缺少可选的 PresentMon 2.6.1。");
+            if(!File.Exists(tool)) throw new IOException(L.T("缺少可选的 PresentMon 2.6.1。"));
             Pid=pid;
             var key=Guid.NewGuid();
             map=MemoryMappedFile.CreateNew(Channel(key),32);
@@ -76,8 +76,8 @@ namespace VidMK {
             } catch { Dispose(); throw; }
         }
         public double Read(out double maximum) {
-            if(helper.HasExited) throw new IOException(helper.ExitCode==13 ? "PresentMon 校验失败。" :
-                "帧时间采集结束，返回码 "+helper.ExitCode+"。");
+            if(helper.HasExited) throw new IOException(helper.ExitCode==13 ? L.T("PresentMon 校验失败。") :
+                L.F("帧时间采集结束，返回码 {0}。",helper.ExitCode));
             view.Write(0,Environment.TickCount);
             return Intervals.Unpack(view.ReadInt64(8),out maximum);
         }

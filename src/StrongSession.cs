@@ -15,7 +15,7 @@ namespace VidMK {
         static EventWaitHandle Create(string name) {
             bool fresh;
             var ev=new EventWaitHandle(false,EventResetMode.AutoReset,name,out fresh);
-            if (!fresh) { ev.Dispose(); throw new InvalidOperationException("优化会话已存在。"); }
+            if (!fresh) { ev.Dispose(); throw new InvalidOperationException(L.T("优化会话已存在。")); }
             return ev;
         }
         internal StrongSession() {
@@ -44,14 +44,18 @@ namespace VidMK {
             var clock=Stopwatch.StartNew();
             while(!ready.WaitOne(150)) {
                 if(!Alive) throw Failure(worker.ExitCode);
-                if(starting && clock.Elapsed.TotalSeconds>15) throw new TimeoutException("强力优化未能启动。");
+                if(starting && clock.Elapsed.TotalSeconds>15) throw new TimeoutException(L.T("强力优化未能启动。"));
             }
         }
-        static Exception Failure(int code) {
-            return new InvalidOperationException("强力优化中止，返回码 0x"+code.ToString("X8")+"。部分步骤可能已完成。");
+        internal sealed class FailureException : InvalidOperationException {
+            public readonly string Diagnostic;
+            public FailureException(int code) : base(L.F("强力优化中止，返回码 0x{0:X8}。部分步骤可能已完成。",code)) {
+                Diagnostic="强力优化中止，返回码 0x"+code.ToString("X8")+"。部分步骤可能已完成。";
+            }
         }
+        static Exception Failure(int code) {return new FailureException(code);}
         public void Run() {
-            if(!Alive) throw new InvalidOperationException("强力优化会话已结束。");
+            if(!Alive) throw new InvalidOperationException(L.T("强力优化会话已结束。"));
             request.Set();
             WaitReady(false);
         }
